@@ -1,6 +1,6 @@
 {
-  "name": "Jelly – jeden Tag 1 % besser",
-  "short_name": "Jelly",
+  "name": "1%everyday – jeden Tag 1 % besser",
+  "short_name": "1%everyday",
   "description": "Habit-Tracker mit täglichen Aufgaben, Messwerten und Statistiken",
   "start_url": "./",
   "scope": "./",

@@ -1,7 +1,7 @@
 'use strict';
 {
 /* =========================================================
-   Jelly – Habit- & Life-Tracker
+   1%everyday – Habit- & Life-Tracker
    Läuft mit dem Node-Server (Konten auf dem Server) oder
    ohne Server im "lokalen Modus" (Konten im Browser).
    ========================================================= */
@@ -406,7 +406,7 @@ function render() {
   const tabs = [['today', 'Heute'], ['month', 'Monat'], ['stats', 'Statistik'], ['settings', 'Einstellungen']];
   app.innerHTML = `
   <header class="top"><div class="top-in">
-    <h1 class="logo hand"><u>Jelly</u><span>1 % besser, jeden Tag</span></h1>
+    <h1 class="logo hand"><u>1%</u>everyday<span>jeden Tag 1 % besser</span></h1>
     <nav class="tabs" aria-label="Bereiche">${tabs.map(([v, l]) => `<button data-act="nav" data-v="${v}" class="${S.view === v ? 'on' : ''}" aria-current="${S.view === v ? 'page' : 'false'}">${ICONS[v]}<span>${l}</span></button>`).join('')}</nav>
     <div class="who"><span class="status" id="status">${S.api.mode === 'local' ? 'Lokal gespeichert' : 'Synchronisiert'}</span><span class="uname">· ${esc(S.user.username)}</span><button class="btn small" data-act="logout">Abmelden</button></div>
   </div></header>
@@ -433,7 +433,7 @@ function renderAuth() {
   app.innerHTML = `
   <div class="auth">
     <div class="auth-card">
-      <h1 class="logo hand"><u>Jelly</u></h1>
+      <h1 class="logo hand"><u>1%</u>everyday</h1>
       <p class="muted" style="margin:0">Dein Konto für tägliche Ziele, Tracking und Statistiken.</p>
       <div class="seg" role="tablist"><button data-act="auth-tab" data-v="login" class="${reg ? '' : 'on'}">Anmelden</button><button data-act="auth-tab" data-v="register" class="${reg ? 'on' : ''}">Konto erstellen</button></div>
       <form id="auth-form" novalidate>
@@ -444,7 +444,7 @@ function renderAuth() {
         <button class="btn primary" type="submit">${reg ? 'Konto erstellen' : 'Anmelden'}</button>
       </form>
       ${S.api.mode === 'local' ? `<button class="btn" data-act="demo">Demo mit Beispieldaten ansehen</button>
-      <p class="muted" style="font-size:13px;margin:0">Lokaler Modus: Konten und Daten bleiben in diesem Browser${LS.persistent ? '' : ' (hier nur bis zum Neuladen)'}. Mit dem Jelly-Server werden sie zentral gespeichert.</p>` : ''}
+      <p class="muted" style="font-size:13px;margin:0">Lokaler Modus: Konten und Daten bleiben in diesem Browser${LS.persistent ? '' : ' (hier nur bis zum Neuladen)'}. Mit dem 1%everyday-Server werden sie zentral gespeichert.</p>` : ''}
     </div>
     <div class="auth-art">
       <h2 class="hand">Dezember ${today().getFullYear()} <u>[jeden Tag 1 % besser]</u></h2>
@@ -465,7 +465,7 @@ function viewToday() {
   const C = 2 * Math.PI * 54;
   const e = S.data.entries[k];
   return `
-  ${S.welcome ? `<div class="banner"><span><b>Willkommen bei Jelly!</b> Wir haben dir ein paar Aufgaben vorgeschlagen. Stell dir unter Einstellungen zusammen, was du jeden Tag erfüllen und tracken willst.</span><span class="row"><button class="btn small primary" data-act="nav" data-v="settings">Jetzt auswählen</button><button class="btn small" data-act="welcome-off">Später</button></span></div>` : ''}
+  ${S.welcome ? `<div class="banner"><span><b>Willkommen bei 1%everyday!</b> Wir haben dir ein paar Aufgaben vorgeschlagen. Stell dir unter Einstellungen zusammen, was du jeden Tag erfüllen und tracken willst.</span><span class="row"><button class="btn small primary" data-act="nav" data-v="settings">Jetzt auswählen</button><button class="btn small" data-act="welcome-off">Später</button></span></div>` : ''}
   <div class="dayhead">
     <button class="iconbtn" data-act="day" data-d="-1" aria-label="Vorheriger Tag">‹</button>
     <h1 class="hand">${isToday ? 'Heute, ' : ''}${esc(longDate(S.day))}</h1>
@@ -785,7 +785,7 @@ function viewSettings() {
     </section>
     <section class="card">
       <h2 class="hand">Daten</h2>
-      <p class="sub">${Object.keys(S.data.entries).length} Tage mit Einträgen · Speicherort: ${S.api.mode === 'local' ? 'dieser Browser' : 'Jelly-Server'}</p>
+      <p class="sub">${Object.keys(S.data.entries).length} Tage mit Einträgen · Speicherort: ${S.api.mode === 'local' ? 'dieser Browser' : '1%everyday-Server'}</p>
       <div class="row"><button class="btn" data-act="export">Als JSON exportieren</button><label class="btn" for="import-file">Importieren<input type="file" id="import-file" accept="application/json,.json" hidden></label></div>
       <a id="dl" hidden></a>
       <div class="row"><button class="btn" data-act="demo-fill" id="demo-fill">Beispieldaten laden</button></div>
@@ -850,7 +850,7 @@ app.addEventListener('click', async ev => {
     case 'met-del': confirmOnce(b, 'Sicher?', () => { S.data.customMetrics = S.data.customMetrics.filter(m => m.id !== id); S.data.metrics = S.data.metrics.filter(x => x !== id); commit(); rerenderKeepScroll(); }); break;
     case 'export': {
       const blob = new Blob([JSON.stringify(S.data, null, 2)], { type: 'application/json' });
-      const aEl = $('#dl'); aEl.href = URL.createObjectURL(blob); aEl.download = `jelly-${S.user.username}-${dkey(today())}.json`; aEl.click();
+      const aEl = $('#dl'); aEl.href = URL.createObjectURL(blob); aEl.download = `1everyday-${S.user.username}-${dkey(today())}.json`; aEl.click();
       $('#data-msg').textContent = 'Export erstellt.'; break;
     }
     case 'demo-fill': confirmOnce(b, 'Überschreibt alle Daten – nochmal tippen', async () => { S.data = demoData(S.data.profile.name); await flush(); $('#data-msg') && ($('#data-msg').textContent = 'Beispieldaten geladen.'); rerenderKeepScroll(); }); break;
@@ -928,7 +928,7 @@ async function importFile(file) {
   const msg = $('#data-msg');
   try {
     const d = JSON.parse(await file.text());
-    if (!d || typeof d.entries !== 'object' || !Array.isArray(d.habits)) throw new Error('Das ist keine Jelly-Datei.');
+    if (!d || typeof d.entries !== 'object' || !Array.isArray(d.habits)) throw new Error('Das ist keine 1%everyday-Datei.');
     S.data = migrate(d); await flush(); rerenderKeepScroll(); $('#data-msg').textContent = 'Import erfolgreich.';
   } catch (e) { msg.className = 'err'; msg.textContent = 'Import fehlgeschlagen: ' + e.message; }
 }
@@ -946,6 +946,7 @@ async function loadUserData(isNew) {
   if (isNew) S.welcome = true;
   S.day = today();
   render();
+  window.scrollTo(0, 0);
 }
 async function startDemo() {
   try { S.user = await S.api.login('Demo', 'demo-jelly'); }

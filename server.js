@@ -1,4 +1,4 @@
-// Jelly – Habit-Tracker-Server ohne Abhängigkeiten (nur Node.js >= 18)
+// 1%everyday – Habit-Tracker-Server ohne Abhängigkeiten (nur Node.js >= 18)
 // Start: node server.js   →   http://localhost:3000
 'use strict';
 const http = require('http');
@@ -202,4 +202,4 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-server.listen(PORT, () => console.log(`Jelly läuft auf http://localhost:${PORT}`));
+server.listen(PORT, () => console.log(`1%everyday läuft auf http://localhost:${PORT}`));

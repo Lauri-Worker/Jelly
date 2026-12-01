@@ -1,7 +1,7 @@
 {
-  "name": "jelly",
+  "name": "1everyday",
   "version": "1.0.0",
-  "description": "Jelly – Habit- und Life-Tracker mit Konten, Tagesaufgaben, Messwerten und Statistiken",
+  "description": "1%everyday – Habit- und Life-Tracker mit Konten, Tagesaufgaben, Messwerten und Statistiken",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"

@@ -1,4 +1,4 @@
-# Jelly – jeden Tag 1 % besser
+# 1%everyday – jeden Tag 1 % besser
 
 Ein Habit- & Life-Tracker im Stil eines Bullet-Journals: Konto erstellen, tägliche Aufgaben abhaken (✓ / ✗), Werte wie Schlaf oder Stimmung eintragen und die eigene Entwicklung in Diagrammen und Statistiken verfolgen.
 
@@ -27,10 +27,10 @@ Keine Abhängigkeiten, nur Node.js ≥ 18. Daten liegen in `data/` (änderbar mi
 ## Als Website veröffentlichen (GitHub Pages)
 
 Der Ordner `docs/` ist eine fertige statische Website (installierbar als App auf dem Handy, funktioniert offline).
-Auf GitHub: **Settings → Pages → Build and deployment → Branch** auswählen, Ordner **/docs**, speichern. Nach ca. einer Minute ist Jelly unter `https://<name>.github.io/<repo>/` erreichbar.
+Auf GitHub: **Settings → Pages → Build and deployment → Branch** auswählen, Ordner **/docs**, speichern. Nach ca. einer Minute ist 1%everyday unter `https://<name>.github.io/<repo>/` erreichbar.
 Alternativ den Inhalt von `docs/` in einen Unterordner einer bestehenden Pages-Seite kopieren, z. B. `habits/`.
 
-**Ohne Server:** `docs/` lässt sich auch als statische Seite öffnen bzw. hosten (z. B. GitHub Pages). Dann läuft Jelly im *lokalen Modus*: Konten und Daten bleiben im Browser des Geräts, und es gibt ein Demo-Konto mit Beispieldaten.
+**Ohne Server:** `docs/` lässt sich auch als statische Seite öffnen bzw. hosten (z. B. GitHub Pages). Dann läuft 1%everyday im *lokalen Modus*: Konten und Daten bleiben im Browser des Geräts, und es gibt ein Demo-Konto mit Beispieldaten.
 
 ## Aufbau
 
