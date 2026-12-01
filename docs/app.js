@@ -408,7 +408,7 @@ function render() {
   <header class="top"><div class="top-in">
     <h1 class="logo hand"><u>Jelly</u><span>1 % besser, jeden Tag</span></h1>
     <nav class="tabs" aria-label="Bereiche">${tabs.map(([v, l]) => `<button data-act="nav" data-v="${v}" class="${S.view === v ? 'on' : ''}" aria-current="${S.view === v ? 'page' : 'false'}">${ICONS[v]}<span>${l}</span></button>`).join('')}</nav>
-    <div class="who"><span class="status" id="status">${S.api.mode === 'local' ? 'Lokal gespeichert' : 'Synchronisiert'}</span><span class="uname">· ${esc(S.user.username)}</span></div>
+    <div class="who"><span class="status" id="status">${S.api.mode === 'local' ? 'Lokal gespeichert' : 'Synchronisiert'}</span><span class="uname">· ${esc(S.user.username)}</span><button class="btn small" data-act="logout">Abmelden</button></div>
   </div></header>
   <main id="main"></main>`;
   renderView();

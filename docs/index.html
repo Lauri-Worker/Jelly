@@ -5,6 +5,12 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="claude:viewport-fit-sides" content="cover">
 <meta name="theme-color" content="#ffffff">
+<meta name="description" content="Jelly: tägliche Aufgaben abhaken, Schlaf, Stimmung und mehr tracken und die eigene Entwicklung in Statistiken sehen.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Jelly">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <title>Jelly Gewohnheiten</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;800&family=Kalam:wght@400;700&display=swap" rel="stylesheet">
@@ -14,5 +20,6 @@
 <div id="app"><p class="boot">Jelly wird geladen …</p></div>
 <noscript>Jelly braucht JavaScript.</noscript>
 <script src="app.js"></script>
+<script>if ('serviceWorker' in navigator && location.protocol !== 'file:') { try { navigator.serviceWorker.register('sw.js').catch(function () {}); } catch (e) {} }</script>
 </body>
 </html>

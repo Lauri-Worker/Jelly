@@ -1,0 +1,16 @@
+{
+  "name": "Jelly – jeden Tag 1 % besser",
+  "short_name": "Jelly",
+  "description": "Habit-Tracker mit täglichen Aufgaben, Messwerten und Statistiken",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "lang": "de",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

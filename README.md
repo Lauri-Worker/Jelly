@@ -24,12 +24,18 @@ npm start          # oder: node server.js
 
 Keine Abhängigkeiten, nur Node.js ≥ 18. Daten liegen in `data/` (änderbar mit `DATA_DIR=…`, Port mit `PORT=…`). Passwörter werden mit scrypt gehasht, die Sitzung läuft über ein HttpOnly-Cookie.
 
-**Ohne Server:** `public/` lässt sich auch als statische Seite öffnen bzw. hosten (z. B. GitHub Pages). Dann läuft Jelly im *lokalen Modus*: Konten und Daten bleiben im Browser des Geräts, und es gibt ein Demo-Konto mit Beispieldaten.
+## Als Website veröffentlichen (GitHub Pages)
+
+Der Ordner `docs/` ist eine fertige statische Website (installierbar als App auf dem Handy, funktioniert offline).
+Auf GitHub: **Settings → Pages → Build and deployment → Branch** auswählen, Ordner **/docs**, speichern. Nach ca. einer Minute ist Jelly unter `https://<name>.github.io/<repo>/` erreichbar.
+Alternativ den Inhalt von `docs/` in einen Unterordner einer bestehenden Pages-Seite kopieren, z. B. `habits/`.
+
+**Ohne Server:** `docs/` lässt sich auch als statische Seite öffnen bzw. hosten (z. B. GitHub Pages). Dann läuft Jelly im *lokalen Modus*: Konten und Daten bleiben im Browser des Geräts, und es gibt ein Demo-Konto mit Beispieldaten.
 
 ## Aufbau
 
 | Datei | Inhalt |
 | --- | --- |
-| `server.js` | HTTP-Server, Konten-API (`/api/register`, `/login`, `/logout`, `/me`, `/data`, `/password`, `/account`) und Auslieferung von `public/` |
-| `public/app.js` | gesamte App: Ansichten, Katalog, Statistiken, SVG-Diagramme |
-| `public/style.css` | Notizbuch-Design, hell & dunkel, Handy-Layout |
+| `server.js` | HTTP-Server, Konten-API (`/api/register`, `/login`, `/logout`, `/me`, `/data`, `/password`, `/account`) und Auslieferung von `docs/` |
+| `docs/app.js` | gesamte App: Ansichten, Katalog, Statistiken, SVG-Diagramme |
+| `docs/style.css` | Notizbuch-Design, hell & dunkel, Handy-Layout |

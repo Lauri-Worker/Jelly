@@ -60,7 +60,7 @@ main{max-width:1240px;margin:0 auto;padding:24px max(4vw,16px,env(safe-area-inse
   .tabs{position:fixed;left:0;right:0;bottom:0;margin:0;justify-content:space-around;background:var(--surface);border-top:1px solid var(--line);padding:4px 6px calc(4px + env(safe-area-inset-bottom,0px));z-index:30}
   .tabs button{flex-direction:column;gap:2px;font-size:12px;padding:6px 4px;flex:1;min-height:52px}
   .tabs button.on{box-shadow:inset 0 3px 0 var(--brand);background:none}
-  .who .uname{display:none}
+  .who .uname,.who .status{display:none}
   main{padding-bottom:110px}
   .logo span{display:none}
 }
