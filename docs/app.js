@@ -132,7 +132,11 @@ const LocalAPI = {
   },
   async login(username, pw) {
     const u = this.users()[username.trim().toLowerCase()];
-    if (!u || u.hash !== await hashPw(u.salt, pw)) throw new Error('Benutzername oder Passwort falsch.');
+    if (!u) {
+      const app = window.navigator.standalone || window.matchMedia?.('(display-mode: standalone)').matches;
+      throw new Error(`Das Konto „${username.trim()}“ gibt es ${app ? 'in der Home-Bildschirm-App' : 'in diesem Browser'} nicht. Konten werden ohne Cloud nur dort gespeichert, wo du sie erstellt hast${app ? ' – die App vom Home-Bildschirm und Safari haben getrennte Speicher' : ' (anderer Browser, privater Modus oder die Home-Bildschirm-App zählen getrennt)'}. Erstelle es hier einfach neu.`);
+    }
+    if (u.hash !== await hashPw(u.salt, pw)) throw new Error('Das Passwort ist falsch.');
     LS.set('jelly_session', username.trim().toLowerCase());
     return { username: u.name };
   },
