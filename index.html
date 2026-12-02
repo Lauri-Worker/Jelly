@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Jelly Partie-Analyse</title>
+  <meta name="description" content="Analysiere deine chess.com Partien mit Stockfish – mit Zugbewertung (brillant, bester Zug, Fehler, Patzer …) und Genauigkeit.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>♞</text></svg>">
+  <link rel="stylesheet" href="css/pieces.css">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="#" id="homeLink"><span class="logo">♞</span> Jelly <small>Partie-Analyse</small></a>
+    <span class="engine-status" id="engineStatus">Engine lädt …</span>
+  </header>
+
+  <main>
+    <!-- Start screen -->
+    <section id="home" class="view">
+      <div class="hero">
+        <h1>Analysiere deine chess.com Partien</h1>
+        <p>Stockfish 18 bewertet jeden Zug direkt in deinem Browser – brillant, großartig, bester Zug, Ungenauigkeit, Fehler, Patzer und mehr. Inklusive Genauigkeit, Eröffnung und Bewertungsverlauf.</p>
+      </div>
+
+      <div class="card">
+        <div class="tabs" role="tablist">
+          <button class="tab active" data-tab="user" role="tab">chess.com Benutzer</button>
+          <button class="tab" data-tab="pgn" role="tab">PGN einfügen</button>
+        </div>
+
+        <form id="userForm" class="tabpane" data-pane="user">
+          <label for="username">Benutzername</label>
+          <div class="row">
+            <input id="username" name="username" placeholder="z. B. hikaru" autocomplete="off" autocapitalize="off" spellcheck="false" required>
+            <button class="btn primary" type="submit">Partien laden</button>
+          </div>
+        </form>
+
+        <form id="pgnForm" class="tabpane hidden" data-pane="pgn">
+          <label for="pgn">PGN</label>
+          <textarea id="pgn" rows="8" placeholder='[Event "Live Chess"]&#10;1. e4 e5 2. Nf3 Nc6 3. Bb5 …'></textarea>
+          <div class="row end"><button class="btn primary" type="submit">Analysieren</button></div>
+        </form>
+
+        <div class="depth">
+          <label for="depth">Analysetiefe</label>
+          <select id="depth">
+            <option value="12">Schnell (Tiefe 12)</option>
+            <option value="15" selected>Standard (Tiefe 15)</option>
+            <option value="18">Gründlich (Tiefe 18)</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="gamesWrap" class="hidden">
+        <div class="games-head">
+          <h2 id="gamesTitle">Partien</h2>
+          <select id="filterClass">
+            <option value="">Alle Modi</option>
+            <option value="bullet">Bullet</option>
+            <option value="blitz">Blitz</option>
+            <option value="rapid">Schnellschach</option>
+            <option value="daily">Täglich</option>
+          </select>
+        </div>
+        <div id="games" class="games"></div>
+        <div class="row center"><button id="moreGames" class="btn">Ältere Partien laden</button></div>
+      </div>
+      <p id="homeMsg" class="msg"></p>
+    </section>
+
+    <!-- Review screen -->
+    <section id="review" class="view hidden">
+      <div class="review-grid">
+        <div class="left">
+          <div class="player top" id="playerTop"></div>
+          <div class="board-wrap">
+            <div class="evalbar" id="evalbar"><div class="fill" id="evalFill"></div><span id="evalText">0.0</span></div>
+            <div id="board"></div>
+          </div>
+          <div class="player bottom" id="playerBottom"></div>
+          <div class="controls">
+            <button class="btn icon" id="btnStart" title="Anfang (Pos1)">⏮</button>
+            <button class="btn icon" id="btnPrev" title="Zurück (←)">◀</button>
+            <button class="btn icon" id="btnNext" title="Vor (→)">▶</button>
+            <button class="btn icon" id="btnEnd" title="Ende (Ende)">⏭</button>
+            <button class="btn icon" id="btnFlip" title="Brett drehen (F)">⇅</button>
+          </div>
+          <div class="graph-wrap"><svg id="graph" preserveAspectRatio="none"></svg></div>
+        </div>
+
+        <div class="right">
+          <div class="panel">
+            <div class="panel-head">
+              <button class="btn small" id="btnBack">← Partien</button>
+              <a class="btn small" id="gameLink" target="_blank" rel="noopener">Partie auf chess.com ↗</a>
+            </div>
+
+            <div id="progress" class="progress hidden">
+              <div class="progress-label"><span>Analysiere Partie …</span><span id="progressText">0 %</span></div>
+              <div class="bar"><div id="progressFill"></div></div>
+            </div>
+
+            <div id="summary" class="summary"></div>
+            <div id="comment" class="comment"></div>
+            <div id="moves" class="moves"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    Engine: <a href="https://github.com/nmrugg/stockfish.js" target="_blank" rel="noopener">Stockfish.js 18</a> (GPLv3) ·
+    Daten: öffentliche chess.com API · Eröffnungen: lichess chess-openings (CC0) ·
+    Nicht mit chess.com verbunden.
+  </footer>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
