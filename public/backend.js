@@ -4,7 +4,7 @@ export async function getOptions() {
 }
 export async function aiStatus() {
   const { ai } = await getOptions();
-  return { ai, label: ai ? '✨ KI-Modus aktiv' : '⚙️ Offline-Modus (kein API-Schlüssel)' };
+  return { ai, keyBox: false, label: ai ? '✨ KI-Modus aktiv' : '⚙️ Offline-Modus (kein API-Schlüssel)' };
 }
 export async function extract(files) {
   const fd = new FormData();

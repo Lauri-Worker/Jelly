@@ -13,7 +13,8 @@ Web-App, die aus deinen Unterrichtsmaterialien eine fertige PowerPoint-Präsenta
 
 ## Online-Version (ohne Server)
 `./scripts/build-web.sh` baut nach `dist-web/` eine Version, die komplett im Browser läuft
-(veröffentlicht als Claude-Artefakt: KI über das eigene Claude-Konto, Download der .pptx direkt im Browser).
+(als Claude-Artefakt: KI über das eigene Claude-Konto; als öffentliche Website: KI mit eigenem, kostenlosem
+Gemini-Schlüssel aus Google AI Studio, der nur im Browser gespeichert wird – sonst Offline-Modus).
 
 ## Starten (Server-Version)
 ```bash

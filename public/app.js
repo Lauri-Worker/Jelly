@@ -10,11 +10,20 @@ async function init() {
   state.options = await backend.getOptions();
   const { subjects, themes } = state.options;
   $('modeRow').hidden = true;
-  backend.aiStatus().then(({ ai, label }) => {
-    $('modeBadge').textContent = label;
-    $('modeBadge').className = 'badge ' + (ai ? 'ai' : 'off');
-    $('modeRow').hidden = !ai;
-  });
+  refreshAi();
+  if (backend.saveKey) {
+    $('geminiSave').onclick = async () => {
+      $('geminiStatus').textContent = 'Prüfe Schlüssel …';
+      try {
+        const models = await backend.saveKey($('geminiKey').value.trim(), $('geminiModel').value);
+        fillModels(models);
+        $('geminiStatus').textContent = '✅ Schlüssel funktioniert und ist gespeichert.';
+      } catch (e) { $('geminiStatus').textContent = '⚠️ ' + e.message; }
+      refreshAi();
+    };
+    $('geminiClear').onclick = () => { backend.clearKey(); $('geminiKey').value = ''; fillModels([]); $('geminiStatus').textContent = 'Schlüssel entfernt.'; refreshAi(); };
+    $('geminiModel').onchange = () => backend.setModel($('geminiModel').value);
+  }
   $('date').valueAsDate = new Date();
 
   $('subjects').innerHTML = Object.entries(subjects).map(([k, s]) => `<button class="chip${k === state.subject ? ' on' : ''}" data-k="${k}">${s.icon} ${esc(s.name)}</button>`).join('');
@@ -59,6 +68,23 @@ async function init() {
   ['useAccent', 'accentColor', 'aspect', 'footer', 'slideNumbers', 'showSubjectInFooter', 'author', 'school', 'date', 'grade', 'fontSize'].forEach((id) => $(id).addEventListener('input', renderPreview));
   $('genBtn').onclick = generate;
   $('dlBtn').onclick = download;
+}
+
+function refreshAi() {
+  backend.aiStatus().then(({ ai, label, keyBox, key, model, models }) => {
+    $('modeBadge').textContent = label;
+    $('modeBadge').className = 'badge ' + (ai ? 'ai' : 'off');
+    $('modeRow').hidden = !ai;
+    $('aiKeyBox').hidden = !keyBox;
+    if (keyBox && key && !$('geminiKey').value) $('geminiKey').value = key;
+    if (keyBox && models) fillModels(models, model);
+  });
+}
+
+function fillModels(models, selected) {
+  $('geminiModel').innerHTML = models.length
+    ? models.map((m) => `<option value="${esc(m.id)}"${m.id === selected ? ' selected' : ''}>${esc(m.label)}</option>`).join('')
+    : '<option value="">– erst Schlüssel prüfen –</option>';
 }
 
 const toDataUrl = (file) => new Promise((r) => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(file); });

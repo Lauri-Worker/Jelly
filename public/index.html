@@ -75,6 +75,20 @@
       </div>
     </fieldset>
     <label class="full">Zusätzliche Wünsche <textarea id="instructions" rows="3" placeholder="z. B. „Mit Alltagsbeispielen“, „Fokus auf Kapitel 2“, „Am Ende eine Diskussionsfrage“"></textarea></label>
+    <fieldset id="aiKeyBox" hidden>
+      <legend>KI mit kostenlosem Gemini-Schlüssel (optional)</legend>
+      <p class="hint">Hol dir einen kostenlosen Schlüssel bei <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a> (aistudio.google.com/apikey) und füge ihn hier ein. Er wird nur in diesem Browser gespeichert und direkt an Google geschickt.
+      <br>⚠️ In der Gratis-Stufe darf Google Eingaben zur Produktverbesserung nutzen – keine personenbezogenen Schülerdaten hochladen.</p>
+      <div class="row" style="margin-top:0">
+        <label>Gemini-API-Schlüssel <input id="geminiKey" type="password" autocomplete="off" placeholder="AIza…"></label>
+        <label>Modell <select id="geminiModel"><option value="">– erst Schlüssel prüfen –</option></select></label>
+      </div>
+      <div class="actions" style="margin-top:10px">
+        <button id="geminiSave" type="button">Schlüssel prüfen &amp; speichern</button>
+        <button id="geminiClear" type="button">Schlüssel entfernen</button>
+        <span id="geminiStatus" class="hint"></span>
+      </div>
+    </fieldset>
     <label id="modeRow" class="inline"><input type="checkbox" id="offline"> Ohne KI erstellen (Offline-Modus)</label>
   </section>
 
