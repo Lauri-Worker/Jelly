@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jelly Folien – Materialien zu PowerPoint</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">🪼 <strong>Jelly Folien</strong> <span>Materialien → PowerPoint</span></div>
+  <div id="modeBadge" class="badge"></div>
+</header>
+
+<main>
+  <section class="step" id="s1">
+    <h2><span class="num">1</span> Materialien</h2>
+    <p class="hint">PDF, Word (.docx), PowerPoint (.pptx), Text/Markdown, HTML oder Bilder. Mehrere Dateien möglich.</p>
+    <label id="drop" class="drop">
+      <input type="file" id="fileInput" multiple accept=".pdf,.docx,.pptx,.txt,.md,.markdown,.html,.htm,.csv,.png,.jpg,.jpeg,.gif,.webp">
+      <span>📂 Dateien hierher ziehen oder <u>auswählen</u></span>
+    </label>
+    <ul id="fileList" class="files"></ul>
+    <details>
+      <summary>…oder Text direkt einfügen</summary>
+      <textarea id="pasteText" rows="7" placeholder="Notizen, Tafelbild, Arbeitsblatt-Text …"></textarea>
+    </details>
+  </section>
+
+  <section class="step" id="s2">
+    <h2><span class="num">2</span> Fach</h2>
+    <div id="subjects" class="chips"></div>
+    <div class="row">
+      <label>Klassenstufe / Zielgruppe <input id="grade" placeholder="z. B. Klasse 8, Oberstufe, Erwachsene"></label>
+    </div>
+  </section>
+
+  <section class="step" id="s3">
+    <h2><span class="num">3</span> Design</h2>
+    <div id="themes" class="themes"></div>
+    <div class="row">
+      <label>Eigene Akzentfarbe <span class="inline"><input type="checkbox" id="useAccent"> <input type="color" id="accentColor" value="#f2a900"></span></label>
+      <label>Format <select id="aspect"><option value="16:9">16:9 (Breitbild)</option><option value="4:3">4:3</option></select></label>
+      <label>Schriftgröße <select id="fontSize"><option value="klein">Klein</option><option value="normal" selected>Normal</option><option value="gross">Groß</option></select></label>
+    </div>
+  </section>
+
+  <section class="step" id="s4">
+    <h2><span class="num">4</span> Anpassungen</h2>
+    <div class="grid">
+      <label>Titel <input id="title" placeholder="leer = automatisch"></label>
+      <label>Untertitel <input id="subtitle"></label>
+      <label>Autor/in <input id="author" placeholder="z. B. Frau Müller"></label>
+      <label>Schule / Kurs <input id="school"></label>
+      <label>Datum <input id="date" type="date"></label>
+      <label>Fußzeile <input id="footer" placeholder="z. B. Schulname"></label>
+      <label>Anzahl Folien: <b id="countOut">10</b> <input id="slideCount" type="range" min="4" max="30" value="10"></label>
+      <label>Sprache <select id="language"><option>Deutsch</option><option>Englisch</option><option>Französisch</option><option>Spanisch</option><option>Italienisch</option><option>Latein</option></select></label>
+      <label>Detailgrad <select id="detail"><option value="knapp">Knapp</option><option value="mittel" selected>Mittel</option><option value="ausführlich">Ausführlich</option></select></label>
+      <label>Tonfall <select id="tone"><option value="sachlich">Sachlich</option><option value="locker und motivierend">Locker & motivierend</option><option value="einfache Sprache">Einfache Sprache</option><option value="wissenschaftlich">Wissenschaftlich</option></select></label>
+      <label>Logo (optional) <input id="logo" type="file" accept="image/*"></label>
+    </div>
+    <fieldset>
+      <legend>Folien &amp; Extras</legend>
+      <div class="checks">
+        <label><input type="checkbox" id="inc_agenda" checked> Agenda</label>
+        <label><input type="checkbox" id="inc_objectives" checked> Lernziele</label>
+        <label><input type="checkbox" id="inc_task"> Arbeitsauftrag</label>
+        <label><input type="checkbox" id="inc_quiz" checked> Quiz / Wissensfragen</label>
+        <label><input type="checkbox" id="inc_summary" checked> Zusammenfassung</label>
+        <label><input type="checkbox" id="inc_sources"> Quellen</label>
+        <label><input type="checkbox" id="notes" checked> Sprechernotizen</label>
+        <label><input type="checkbox" id="slideNumbers" checked> Foliennummern</label>
+        <label><input type="checkbox" id="showSubjectInFooter"> Fach in Fußzeile</label>
+      </div>
+    </fieldset>
+    <label class="full">Zusätzliche Wünsche <textarea id="instructions" rows="3" placeholder="z. B. „Mit Alltagsbeispielen“, „Fokus auf Kapitel 2“, „Am Ende eine Diskussionsfrage“"></textarea></label>
+    <label id="modeRow" class="inline"><input type="checkbox" id="offline"> Ohne KI erstellen (Offline-Modus)</label>
+  </section>
+
+  <section class="step" id="s5">
+    <h2><span class="num">5</span> Erstellen</h2>
+    <div class="actions">
+      <button id="genBtn" class="primary">✨ Folien erstellen</button>
+      <button id="dlBtn" disabled>⬇️ PowerPoint herunterladen</button>
+      <span id="status"></span>
+    </div>
+    <p class="hint" id="editHint" hidden>Vorschau: Titel und Stichpunkte kannst du direkt anklicken und bearbeiten. Design- und Fußzeilen-Änderungen wirken sofort.</p>
+    <div id="preview" class="preview"></div>
+  </section>
+</main>
+<script src="app.js" type="module"></script>
+</body>
+</html>
