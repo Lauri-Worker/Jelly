@@ -30,7 +30,7 @@ a { color: var(--accent); }
 /* header */
 .top {
   display: flex; align-items: center; justify-content: space-between;
-  padding: 10px 20px; background: var(--bg2); border-bottom: 1px solid var(--line);
+  padding: 10px 20px; padding-top: calc(10px + env(safe-area-inset-top)); background: var(--bg2); border-bottom: 1px solid var(--line);
 }
 .brand { color: var(--text); text-decoration: none; font-weight: 700; font-size: 20px; display: flex; align-items: center; gap: 8px; }
 .brand small { color: var(--muted); font-weight: 500; font-size: 14px; }
@@ -39,7 +39,7 @@ a { color: var(--accent); }
 .engine-status.ok::before { content: "●"; color: var(--accent); margin-right: 6px; }
 
 main { flex: 1; width: 100%; max-width: 1240px; margin: 0 auto; padding: 20px 16px; }
-footer { color: var(--muted); font-size: 12px; text-align: center; padding: 18px 16px; border-top: 1px solid var(--line); }
+footer { color: var(--muted); font-size: 12px; text-align: center; padding: 18px 16px calc(18px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
 footer a { color: var(--muted); }
 
 /* home */
@@ -188,12 +188,18 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); ou
 .moves .mv.cur { background: #4b4a45; }
 .moves .mv .ico { width: 16px; height: 16px; font-size: 8px; }
 
+.install {
+  display: flex; align-items: center; gap: 10px; background: var(--panel2); border-bottom: 1px solid var(--line);
+  padding: 10px 16px; font-size: 14px;
+}
+.install span { flex: 1; }
+
 @media (max-width: 960px) {
   .review-grid { grid-template-columns: 1fr; }
   .right { max-width: 680px; width: 100%; margin: 0 auto; }
 }
 @media (max-width: 560px) {
-  .top { padding: 10px 16px; }
+  .top { padding: 10px 16px; padding-top: calc(10px + env(safe-area-inset-top)); }
   .brand small { display: none; }
   .row { flex-direction: column; }
   .game { grid-template-columns: 28px 1fr auto; }

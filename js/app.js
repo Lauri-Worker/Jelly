@@ -410,3 +410,34 @@ try {
   const u = localStorage.getItem('jelly.user');
   if (u) $('username').value = u;
 } catch {}
+
+// ---------- app install (PWA) ----------
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+(() => {
+  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  let dismissed = false;
+  try { dismissed = localStorage.getItem('jelly.installDismissed') === '1'; } catch {}
+  if (standalone || dismissed) return;
+  const banner = $('installBanner');
+  $('installClose').addEventListener('click', () => {
+    banner.classList.add('hidden');
+    try { localStorage.setItem('jelly.installDismissed', '1'); } catch {}
+  });
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (ios) {
+    $('installText').textContent = 'Als App installieren: unten auf „Teilen“ ⬆︎ tippen → „Zum Home-Bildschirm“.';
+    banner.classList.remove('hidden');
+  }
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    $('installText').textContent = 'Jelly als App installieren – startet schneller und funktioniert offline.';
+    $('installBtn').classList.remove('hidden');
+    banner.classList.remove('hidden');
+    $('installBtn').onclick = async () => {
+      banner.classList.add('hidden');
+      e.prompt();
+    };
+  });
+})();

@@ -26,6 +26,16 @@ python3 -m http.server 8000
 
 Oder einfach per GitHub Pages / Netlify / Vercel als statische Seite hosten – kein Build-Schritt nötig.
 
+## Als App installieren
+
+Die Seite ist eine installierbare Web-App (PWA) mit App-Symbol, Vollbild und Offline-Start:
+
+- **iPhone/iPad (Safari):** Teilen ⬆︎ → „Zum Home-Bildschirm“
+- **Android (Chrome):** Menü ⋮ → „App installieren“ (oder der Button im Banner)
+- **PC (Chrome/Edge):** Installieren-Symbol in der Adressleiste
+
+Wenn du App-Dateien änderst, erhöhe `VERSION` in `sw.js`, damit installierte Apps das Update laden.
+
 ## Wie die Bewertung funktioniert
 
 Jede Stellung wird mit Stockfish (MultiPV 2) analysiert und in eine Gewinnwahrscheinlichkeit umgerechnet
