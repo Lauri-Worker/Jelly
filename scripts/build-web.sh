@@ -4,7 +4,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 OUT="${1:-dist-web}"
 rm -rf "$OUT" && mkdir -p "$OUT/lib" "$OUT/vendor"
-cp public/style.css public/app.js public/extract-web.js "$OUT"/
+cp public/style.css public/app.js public/extract-web.js public/logo.svg public/manifest.webmanifest "$OUT"/
+mkdir -p "$OUT/icons" && cp public/icons/*.png "$OUT"/icons/
 cp public/backend-web.js "$OUT"/backend.js
 cp lib/options.js lib/prompt.js lib/fallback.js lib/pptx.js "$OUT"/lib/
 cp node_modules/pptxgenjs/dist/pptxgen.bundle.js node_modules/mammoth/mammoth.browser.min.js \

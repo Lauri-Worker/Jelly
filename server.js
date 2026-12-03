@@ -57,4 +57,4 @@ app.post('/api/pptx', async (req, res) => {
 });
 
 const port = process.env.PORT || 3000;
-app.listen(port, () => console.log(`Jelly Folien läuft auf http://localhost:${port}  (KI-Modus: ${aiAvailable() ? 'an' : 'aus – Offline-Generator'})`));
+app.listen(port, () => console.log(`Presentle läuft auf http://localhost:${port}  (KI-Modus: ${aiAvailable() ? 'an' : 'aus – Offline-Generator'})`));

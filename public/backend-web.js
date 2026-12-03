@@ -21,7 +21,8 @@ const store = {
   get: (k) => { try { return localStorage.getItem(k) || ''; } catch { return ''; } },
   set: (k, v) => { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch { /* ohne Speicher: nur für diese Sitzung */ } },
 };
-const mem = { key: store.get('jelly.geminiKey'), model: store.get('jelly.geminiModel'), models: null };
+// (alte Schlüsselnamen 'jelly.*' werden übernommen, damit ein gespeicherter Schlüssel erhalten bleibt)
+const mem = { key: store.get('presentle.geminiKey') || store.get('jelly.geminiKey'), model: store.get('presentle.geminiModel') || store.get('jelly.geminiModel'), models: null };
 
 async function geminiFetch(path, key, body) {
   let res;
@@ -68,11 +69,11 @@ export async function saveKey(key, preferred) {
   if (!models.length) throw new Error('Mit diesem Schlüssel ist kein passendes Gemini-Modell verfügbar.');
   mem.key = key; mem.models = models;
   mem.model = models.some((m) => m.id === preferred) ? preferred : (models.some((m) => m.id === mem.model) ? mem.model : models[0].id);
-  store.set('jelly.geminiKey', key); store.set('jelly.geminiModel', mem.model);
+  store.set('presentle.geminiKey', key); store.set('presentle.geminiModel', mem.model);
   return models;
 }
-export function setModel(id) { mem.model = id; store.set('jelly.geminiModel', id); }
-export function clearKey() { mem.key = ''; mem.models = null; mem.model = ''; store.set('jelly.geminiKey', ''); store.set('jelly.geminiModel', ''); }
+export function setModel(id) { mem.model = id; store.set('presentle.geminiModel', id); }
+export function clearKey() { mem.key = ''; mem.models = null; mem.model = ''; ['presentle', 'jelly'].forEach((n) => { store.set(n + '.geminiKey', ''); store.set(n + '.geminiModel', ''); }); }
 
 async function generateWithGemini(prompt, imgs) {
   const parts = [{ text: prompt }];

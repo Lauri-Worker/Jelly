@@ -20,9 +20,10 @@ a { color:var(--glow); }
   padding:14px 24px; background:rgba(20,13,13,.88); backdrop-filter:blur(10px);
   border-bottom:1px solid var(--line); box-shadow:0 1px 0 rgba(233,201,143,.35), 0 6px 24px rgba(233,201,143,.08);
 }
-.brand { font-size:20px; letter-spacing:.02em; }
+.brand { display:flex; align-items:center; gap:10px; font-size:22px; letter-spacing:.02em; }
+.logo-mark { width:36px; height:36px; display:block; filter:drop-shadow(0 0 10px rgba(233,201,143,.25)); }
 .brand strong { font-weight:700; text-shadow:0 0 18px rgba(233,201,143,.45); }
-.brand span { color:var(--muted); margin-left:8px; font-size:14px; }
+.brand span { color:var(--muted); margin-left:4px; font-size:14px; }
 .badge { font-size:13px; padding:5px 12px; border-radius:99px; background:var(--card2); border:1px solid var(--line); color:var(--muted); white-space:nowrap; }
 .badge.ai { background:rgba(140,28,53,.35); border-color:var(--brand2); color:var(--glow); box-shadow:0 0 14px rgba(168,48,77,.35); }
 .badge.off { color:var(--glow); }

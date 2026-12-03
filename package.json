@@ -1,7 +1,7 @@
 {
-  "name": "jelly-folien",
+  "name": "presentle",
   "version": "1.0.0",
-  "description": "jelly AI plus extras",
+  "description": "Presentle – Unterrichtsmaterialien zu PowerPoint",
   "main": "server.js",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",

@@ -1,4 +1,6 @@
-# Jelly Folien – Materialien zu PowerPoint
+# Presentle – Materialien zu PowerPoint
+
+<img src="public/logo.svg" width="96" alt="Presentle-Logo">
 
 Web-App, die aus deinen Unterrichtsmaterialien eine fertige PowerPoint-Präsentation erstellt.
 
