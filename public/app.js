@@ -1,3 +1,5 @@
+import * as backend from './backend.js';
+
 const $ = (id) => document.getElementById(id);
 const state = { materials: [], images: [], subject: 'allgemein', theme: 'klassisch', deck: null, logo: null, options: null };
 
@@ -5,11 +7,14 @@ const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<
 const hex = (c) => '#' + c;
 
 async function init() {
-  state.options = await (await fetch('/api/options')).json();
-  const { subjects, themes, ai } = state.options;
-  $('modeBadge').textContent = ai ? '✨ KI-Modus aktiv' : '⚙️ Offline-Modus (kein API-Schlüssel)';
-  $('modeBadge').className = 'badge ' + (ai ? 'ai' : 'off');
-  if (!ai) $('modeRow').hidden = true;
+  state.options = await backend.getOptions();
+  const { subjects, themes } = state.options;
+  $('modeRow').hidden = true;
+  backend.aiStatus().then(({ ai, label }) => {
+    $('modeBadge').textContent = label;
+    $('modeBadge').className = 'badge ' + (ai ? 'ai' : 'off');
+    $('modeRow').hidden = !ai;
+  });
   $('date').valueAsDate = new Date();
 
   $('subjects').innerHTML = Object.entries(subjects).map(([k, s]) => `<button class="chip${k === state.subject ? ' on' : ''}" data-k="${k}">${s.icon} ${esc(s.name)}</button>`).join('');
@@ -60,12 +65,9 @@ const toDataUrl = (file) => new Promise((r) => { const fr = new FileReader(); fr
 
 async function uploadFiles(files) {
   if (!files?.length) return;
-  const fd = new FormData();
-  [...files].forEach((f) => fd.append('files', f));
   setStatus('<span class="spinner"></span>Dateien werden gelesen …');
   try {
-    const res = await fetch('/api/extract', { method: 'POST', body: fd });
-    const { files: out } = await res.json();
+    const out = await backend.extract([...files]);
     for (const f of out) {
       if (f.error) { state.materials.push({ name: f.name, error: f.error }); continue; }
       if (f.text?.trim()) state.materials.push({ name: f.name, text: f.text, kind: f.kind });
@@ -115,9 +117,7 @@ async function generate() {
   $('genBtn').disabled = true;
   setStatus('<span class="spinner"></span>Folien werden erstellt … (mit KI kann das 1–3 Minuten dauern)');
   try {
-    const res = await fetch('/api/generate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ materials: mats, images: state.images, settings: settings() }) });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error);
+    const data = await backend.generate({ materials: mats, images: state.images, settings: settings() });
     state.deck = data.deck;
     setStatus(`✅ ${state.deck.slides.length + 1} Folien erstellt (${data.mode === 'ki' ? 'mit KI' : 'Offline-Modus'}).`);
     $('dlBtn').disabled = false;
@@ -132,13 +132,8 @@ async function download() {
   $('dlBtn').disabled = true;
   setStatus('<span class="spinner"></span>PowerPoint wird erzeugt …');
   try {
-    const res = await fetch('/api/pptx', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ deck: state.deck, settings: settings(), images: state.images, logo: state.logo }) });
-    if (!res.ok) throw new Error((await res.json()).error);
-    const blob = await res.blob();
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = (state.deck.title || 'Praesentation').replace(/[\\/:*?"<>|]/g, '') + '.pptx';
-    a.click();
+    const filename = (state.deck.title || 'Praesentation').replace(/[\\/:*?"<>|]/g, '') + '.pptx';
+    await backend.download({ deck: state.deck, settings: settings(), images: state.images, logo: state.logo, filename });
     setStatus('✅ PowerPoint heruntergeladen.');
   } catch (e) { setStatus('Fehler: ' + e.message, true); }
   $('dlBtn').disabled = false;
@@ -270,7 +265,7 @@ document.addEventListener('keydown', (e) => {
 $('preview').addEventListener('click', (e) => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const i = +b.dataset.i; const sl = state.deck.slides;
-  if (b.dataset.act === 'del' && confirm('Diese Folie löschen?')) sl.splice(i, 1);
+  if (b.dataset.act === 'del') sl.splice(i, 1);
   if (b.dataset.act === 'up' && i > 0) [sl[i - 1], sl[i]] = [sl[i], sl[i - 1]];
   if (b.dataset.act === 'down' && i < sl.length - 1) [sl[i + 1], sl[i]] = [sl[i], sl[i + 1]];
   renderPreview();

@@ -6,6 +6,7 @@ import { THEMES, SUBJECTS } from './lib/options.js';
 import { extractFile } from './lib/extract.js';
 import { aiAvailable, generateWithAI } from './lib/ai.js';
 import { generateFallback } from './lib/fallback.js';
+import PptxGenJS from 'pptxgenjs';
 import { buildPptx } from './lib/pptx.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -44,7 +45,7 @@ app.post('/api/generate', async (req, res) => {
 app.post('/api/pptx', async (req, res) => {
   try {
     const { deck, settings = {}, images = [], logo = null } = req.body;
-    const buf = await buildPptx(deck, settings, images, logo);
+    const buf = await buildPptx(deck, settings, images, logo, { PptxGenJS });
     const fname = (deck.title || 'Praesentation').replace(/[^\p{L}\p{N} _-]/gu, '').trim().replace(/\s+/g, '_') || 'Praesentation';
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.presentationml.presentation');
     res.setHeader('Content-Disposition', `attachment; filename="praesentation.pptx"; filename*=UTF-8''${encodeURIComponent(fname)}.pptx`);

@@ -11,7 +11,11 @@ Web-App, die aus deinen Unterrichtsmaterialien eine fertige PowerPoint-Präsenta
 5. **Erstellen**: Vorschau ansehen, Texte direkt in der Vorschau bearbeiten, Folien verschieben/löschen,
    dann **PowerPoint herunterladen** (.pptx, bearbeitbar in PowerPoint, Keynote, Google Slides, LibreOffice).
 
-## Starten
+## Online-Version (ohne Server)
+`./scripts/build-web.sh` baut nach `dist-web/` eine Version, die komplett im Browser läuft
+(veröffentlicht als Claude-Artefakt: KI über das eigene Claude-Konto, Download der .pptx direkt im Browser).
+
+## Starten (Server-Version)
 ```bash
 npm install
 npm start          # http://localhost:3000
