@@ -1,7 +1,7 @@
 import * as backend from './backend.js';
 
 const $ = (id) => document.getElementById(id);
-const state = { materials: [], images: [], subject: 'allgemein', theme: 'klassisch', deck: null, logo: null, options: null };
+const state = { materials: [], images: [], subject: 'allgemein', theme: 'bordeaux', deck: null, logo: null, options: null };
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const hex = (c) => '#' + c;
@@ -34,20 +34,27 @@ async function init() {
     renderPreview();
   };
 
-  $('themes').innerHTML = Object.entries(themes).map(([k, t]) => `
-    <button class="theme${k === state.theme ? ' on' : ''}" data-k="${k}">
+  const order = ['bordeaux', ...Object.keys(themes).filter((k) => k !== 'bordeaux')];
+  $('themes').innerHTML = order.map((k) => {
+    const t = themes[k];
+    const nw = NEW_STYLES.includes(t.style);
+    const tc = nw ? (t.style === 'glow' ? t.text : strongOf(t)) : t.style === 'band' ? t.onPrimary : t.style === 'bar' ? t.text : t.primary;
+    const legacy = t.style === 'band' ? `<div style="position:absolute;left:0;right:0;top:0;height:22%;background:${hex(t.primary)};border-bottom:3px solid ${hex(t.accent)}"></div>`
+      : t.style === 'bar' ? `<div style="position:absolute;left:4%;top:8%;width:2%;height:14%;background:${hex(t.accent)}"></div>`
+      : t.style === 'round' ? `<div style="position:absolute;left:5%;right:5%;top:6%;height:16%;border-radius:20px;background:${hex(t.surface)}"></div>`
+      : t.style === 'plain' ? `<div style="position:absolute;left:8%;top:23%;width:16%;height:3px;background:${hex(t.accent)}"></div>` : '';
+    return `<button class="theme${k === state.theme ? ' on' : ''}" data-k="${k}">
       <div class="mini" style="background:${hex(t.bg)}">
-        ${t.style === 'band' ? `<div style="position:absolute;left:0;right:0;top:0;height:22%;background:${hex(t.primary)};border-bottom:3px solid ${hex(t.accent)}"></div>` : ''}
-        ${t.style === 'bar' ? `<div style="position:absolute;left:7%;top:8%;width:3%;height:16%;background:${hex(t.accent)}"></div>` : ''}
-        ${t.style === 'round' ? `<div style="position:absolute;left:6%;right:6%;top:6%;height:18%;border-radius:20px;background:${hex(t.surface)}"></div>` : ''}
-        <div style="position:absolute;left:12%;top:10%;font:700 13px ${t.headFont};color:${hex(t.style === 'band' ? t.onPrimary : t.style === 'bar' ? t.text : t.primary)}">Titel</div>
-        <div style="position:absolute;left:12%;top:38%;right:10%">
-          ${[80, 65, 72].map((w) => `<div style="height:5px;margin:7px 0;width:${w}%;border-radius:3px;background:${hex(t.muted)};opacity:.6"></div>`).join('')}
+        ${nw ? decorHtml(t, 'content') : legacy}
+        <div style="position:absolute;left:${t.style === 'split' ? 10 : 8}%;top:8%;font:700 13px ${ff(t.headFont)};color:${hex(tc)};${t.style === 'magazine' ? 'letter-spacing:.08em;text-transform:uppercase;top:9%' : ''}">Titel</div>
+        <div style="position:absolute;left:${t.style === 'split' ? 10 : 8}%;top:36%;right:34%">
+          ${[88, 70, 78].map((w) => `<div style="height:5px;margin:8px 0;width:${w}%;border-radius:3px;background:${hex(t.muted)};opacity:.7"></div>`).join('')}
         </div>
-        <div style="position:absolute;right:8%;bottom:10%;width:22%;height:18%;border-radius:4px;background:${hex(t.accent)}"></div>
+        <div style="position:absolute;right:8%;bottom:14%;width:22%;height:30%;border-radius:4px;background:${hex(t.surface)};border-top:3px solid ${hex(t.accent)}"></div>
       </div>
-      <div class="name">${esc(t.name)}</div>
-    </button>`).join('');
+      <div class="name">${esc(t.name)}${nw ? ' <span class="new">neu</span>' : ''}</div>
+    </button>`;
+  }).join('');
   $('themes').onclick = (e) => {
     const b = e.target.closest('.theme'); if (!b) return;
     state.theme = b.dataset.k;
@@ -165,6 +172,60 @@ async function download() {
   $('dlBtn').disabled = false;
 }
 
+
+// ---------- Verzierungen der Designs (spiegelt lib/pptx.js, Maße in Zoll → %) ----------
+const SERIF = /Georgia|Garamond|Palatino|Times/i;
+const ff = (f) => `'${f}', ${/Century Gothic/i.test(f) ? "'Avenir Next', 'Futura', " : ''}${SERIF.test(f) ? 'Georgia, serif' : "'Segoe UI', 'Helvetica Neue', Arial, sans-serif"}`;
+const NEW_STYLES = ['glow', 'frame', 'geo', 'notebook', 'split', 'magazine'];
+function lum(h) {
+  const c = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+}
+const readable = (fg, bg) => { const [a, b] = [lum(fg), lum(bg)].sort((x, y) => y - x); return (a + 0.05) / (b + 0.05) >= 3; };
+const onAccentOf = (t) => [t.onPrimary, t.bg, t.text, '111111', 'FFFFFF'].find((c) => readable(c, t.accent));
+const strongOf = (t) => (readable(t.primary, t.surface) && readable(t.primary, t.bg) ? t.primary : t.accent);
+
+function decorHtml(t, kind, H = 5.625) {
+  const W = 10;
+  const X = (v) => `${(v / W) * 100}%`;
+  const Y = (v) => `${(v / H) * 100}%`;
+  const rgba = (hx, tr = 0) => { const n = parseInt(hx, 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${1 - tr / 100})`; };
+  const box = (x, y, w, h, css) => `<div style="position:absolute;left:${X(x)};top:${Y(y)};width:${X(w)};height:${Y(h)};${css}"></div>`;
+  const circ = (x, y, d, color, tr) => `<div style="position:absolute;left:${X(x)};top:${Y(y)};width:${X(d)};aspect-ratio:1;border-radius:50%;background:${rgba(color, tr)}"></div>`;
+  const c = kind === 'content';
+  const o = [];
+  switch (t.style) {
+    case 'glow':
+      o.push(box(0, 0, W, 0.32, `background:linear-gradient(${rgba(t.accent, 70)},transparent)`), box(0, 0.06, W, 0.03, `background:${hex(t.accent)};box-shadow:0 0 8px ${hex(t.accent)}`));
+      o.push(box(0, 0, 0.42, H, `background:linear-gradient(90deg,${rgba(t.accent, 80)},transparent)`), box(0.15, 0, 0.02, H, `background:${hex(t.accent)};box-shadow:0 0 6px ${hex(t.accent)}`));
+      if (!c) o.push(circ(W * 0.55, -H * 0.35, W * 0.75, t.primary, 55), circ(W * 0.68, H * 0.15, W * 0.4, t.primary, 70), box(0, H - 0.45, W, 0.45, `background:linear-gradient(transparent,${rgba(t.accent, 75)})`), box(0, H - 0.13, W, 0.03, `background:${hex(t.accent)};box-shadow:0 0 8px ${hex(t.accent)}`));
+      else o.push(box(0, H - 0.3, W, 0.3, `background:${rgba(t.primary, 60)}`));
+      break;
+    case 'frame':
+      o.push(box(0.18, 0.18, W - 0.36, H - 0.36, `border:1.5px solid ${hex(t.accent)}`), box(0.25, 0.25, W - 0.5, H - 0.5, `border:.5px solid ${rgba(t.accent, 40)}`));
+      if (!c) for (const y of [0.06, H - 0.3]) o.push(box(W / 2 - 0.12, y, 0.24, 0.24 * (10 / H) * (H / 10), `background:${hex(t.primary)};border:1px solid ${hex(t.accent)};transform:rotate(45deg);aspect-ratio:1;height:auto`));
+      break;
+    case 'geo':
+      o.push(circ(W - 2.4, -1.3, 3.6, t.primary, c ? 90 : 75), circ(W - 1.1, c ? 0.5 : 1.4, 1.5, t.accent, c ? 82 : 60));
+      o.push(box(-0.5, H - 1.3, 2.2, 1.6, `background:${rgba(t.accent, c ? 85 : 65)};clip-path:polygon(50% 0,100% 100%,0 100%);transform:rotate(12deg)`));
+      break;
+    case 'notebook':
+      for (let y = 1.3; y < H - 0.25; y += 0.34) o.push(box(0, y, W, 0.01, `background:${rgba(t.primary, 82)}`));
+      o.push(box(0.37, 0, 0.02, H, `background:${rgba(t.accent, 25)}`));
+      for (let k = 0; k < 4; k++) o.push(circ(0.1, H * (0.15 + k * 0.23), 0.14, t.muted, 70));
+      break;
+    case 'split':
+      o.push(box(0, 0, c ? 0.26 : W * 0.5, H, `background:${hex(t.primary)}`), box(c ? 0.26 : W * 0.5, 0, 0.07, H, `background:${hex(t.accent)}`));
+      if (!c) o.push(circ(W * 0.5 - 1.2, H - 1.6, 2.4, t.accent, 70), circ(W - 1.6, 0.4, 1.1, t.surface, 0), circ(W - 1.1, 1.2, 0.6, t.accent, 40));
+      break;
+    case 'magazine':
+      o.push(box(0.55, 0.21, W - 1.1, 0.035, `background:${hex(t.primary)}`), box(0.55, 0.28, W - 1.1, 0.012, `background:${hex(t.primary)}`));
+      if (!c) o.push(box(0.55, H - 0.9, 1.6, 0.18, `background:${hex(t.accent)}`));
+      break;
+  }
+  return `<div style="position:absolute;inset:0;overflow:hidden;pointer-events:none">${o.join('')}</div>`;
+}
+
 // ---------- Vorschau ----------
 function ed(path, text, tag = 'span', attrs = '') {
   return `<${tag} contenteditable="true" data-path="${path}" ${attrs}>${esc(text)}</${tag}>`;
@@ -186,23 +247,51 @@ function renderPreview() {
   const html = [];
 
   // Titelfolie
+  const H = s.aspect === '4:3' ? 7.5 : 5.625;
+  const strong = strongOf(t);
+  const tag = `${subj.icon} ${esc(subj.name)}${s.grade ? ' · ' + esc(s.grade) : ''}`;
+  const meta = esc([s.author, s.school, s.date].filter(Boolean).join(' · '));
+  if (NEW_STYLES.includes(t.style)) {
+    const split = t.style === 'split', mag = t.style === 'magazine', cen = t.style === 'frame';
+    const tc = split ? t.onPrimary : t.style === 'glow' ? t.text : strong;
+    const w = split ? 41 : cen ? 84 : mag ? 85 : 62;
+    html.push(`<div class="slidewrap"><div class="${cls}" style="background:${hex(t.bg)};color:${hex(t.text)};font-family:${ff(t.bodyFont)}">${decorHtml(t, 'title', H)}
+      <div style="position:absolute;left:${cen ? 8 : 5.5}%;width:${w}%;top:10%;bottom:8%;display:flex;flex-direction:column;justify-content:center;text-align:${cen ? 'center' : 'left'}">
+        <div style="position:absolute;top:0;width:100%;font-size:2.4cqw;font-weight:700;letter-spacing:.05em;color:${hex(split ? t.onPrimary : t.accent)}">${tag}</div>
+        ${ed('title', mag ? deck.title.toUpperCase() : deck.title, 'h1', `style="margin:0;font-family:${ff(t.headFont)};color:${hex(tc)};font-size:${(mag ? 7.5 : split ? 5.6 : 6.6) * fsc}cqw;line-height:1.05;letter-spacing:${mag ? '.03em' : '0'}"`)}
+        ${mag ? '' : `<div style="width:10cqw;height:.6cqw;background:${hex(t.accent)};margin:1.4cqw ${cen ? 'auto' : '0'}"></div>`}
+        ${ed('subtitle', deck.subtitle || '', 'div', `style="font-size:${2.8 * fsc}cqw;color:${hex(split ? t.onPrimary : t.style === 'glow' ? t.muted : t.text)}"`)}
+        <div style="font-size:${2.4 * fsc}cqw;opacity:.85;color:${hex(split ? t.onPrimary : t.text)}">${meta}</div>
+      </div>${logo}</div><div class="lbl">Folie 1 · Titel</div></div>`);
+  } else {
   const plain = t.style === 'plain';
   const onC = plain ? t.text : t.onPrimary;
-  html.push(`<div class="slidewrap"><div class="${cls}" style="background:${hex(plain ? t.bg : t.primary)};color:${hex(onC)};font-family:${t.bodyFont}">
+  html.push(`<div class="slidewrap"><div class="${cls}" style="background:${hex(plain ? t.bg : t.primary)};color:${hex(onC)};font-family:${ff(t.bodyFont)}">
     <div class="title-slide">
       <div class="tag" style="color:${hex(plain ? t.accent : onC)}">${subj.icon} ${esc(subj.name)}${s.grade ? ' · ' + esc(s.grade) : ''}</div>
-      ${ed('title', deck.title, 'h1', `style="font-family:${t.headFont};color:${hex(plain ? t.primary : onC)};font-size:${7 * fsc}cqw"`)}
+      ${ed('title', deck.title, 'h1', `style="font-family:${ff(t.headFont)};color:${hex(plain ? t.primary : onC)};font-size:${7 * fsc}cqw"`)}
       ${ed('subtitle', deck.subtitle || '', 'div', `style="font-size:${3.2 * fsc}cqw"`)}
       <div style="font-size:${2.8 * fsc}cqw;opacity:.85">${esc([s.author, s.school, s.date].filter(Boolean).join(' · '))}</div>
     </div>${logo}
     <div class="acc" style="background:${hex(t.accent)}"></div></div><div class="lbl">Folie 1 · Titel</div></div>`);
+  }
 
   deck.slides.forEach((d, i) => {
     const p = `slides.${i}`;
     const tools = `<div class="tools"><button data-act="up" data-i="${i}" title="Nach vorne">◀</button><button data-act="down" data-i="${i}" title="Nach hinten">▶</button><button data-act="del" data-i="${i}" title="Folie löschen">🗑</button></div>`;
     const num = s.slideNumbers ? `<div class="sn">${i + 2}</div>` : '';
+    if (d.layout === 'section' && NEW_STYLES.includes(t.style)) {
+      const split = t.style === 'split';
+      html.push(`<div class="slidewrap"><div class="${cls}" style="background:${hex(t.bg)};color:${hex(t.text)};font-family:${ff(t.headFont)}">${tools}${decorHtml(t, 'section', H)}
+        <div style="position:absolute;left:7.5%;width:${split ? 41 : 60}%;top:18%">
+          <div style="font-size:7cqw;font-weight:700;color:${hex(t.accent)}">${String(i + 2).padStart(2, '0')}</div>
+          ${ed(`${p}.title`, d.title, 'h1', `style="margin:0;font-size:${5.2 * fsc}cqw;color:${hex(split ? t.onPrimary : t.style === 'glow' ? t.text : strong)}"`)}
+          ${ed(`${p}.subtitle`, d.subtitle || '', 'div', `style="font-size:2.6cqw;margin-top:.6em;color:${hex(split ? t.onPrimary : t.muted)}"`)}
+        </div>${num}</div><div class="lbl">Folie ${i + 2} · Kapitel</div></div>`);
+      return;
+    }
     if (d.layout === 'section') {
-      html.push(`<div class="slidewrap"><div class="${cls}" style="background:${hex(t.primary)};color:${hex(t.onPrimary)};font-family:${t.headFont}">${tools}
+      html.push(`<div class="slidewrap"><div class="${cls}" style="background:${hex(t.primary)};color:${hex(t.onPrimary)};font-family:${ff(t.headFont)}">${tools}
         <div class="title-slide">${ed(`${p}.title`, d.title, 'h1', `style="font-size:${6 * fsc}cqw"`)}<div style="width:12%;height:1.2cqw;background:${hex(t.accent)};margin:.5em 0"></div>${ed(`${p}.subtitle`, d.subtitle || '', 'div', 'style="font-size:3cqw"')}</div>${num}</div>
         <div class="lbl">Folie ${i + 2} · Kapitel</div></div>`);
       return;
@@ -213,17 +302,29 @@ function renderPreview() {
     if (t.style === 'bar') head = `<div style="position:absolute;left:3.5%;top:5.5%;width:.8%;height:12%;background:${hex(t.accent)}"></div>`;
     if (t.style === 'round') { head = `<div style="position:absolute;left:4%;right:4%;top:4.5%;height:15%;border-radius:99px;background:${hex(t.surface)}"></div>`; titleColor = t.primary; }
     if (t.style === 'plain') { head = `<div style="position:absolute;left:5.5%;top:19.5%;width:14%;height:.6cqw;background:${hex(t.accent)}"></div>`; titleColor = t.primary; }
+    let titleText = d.title;
+    let titleCss = '';
+    if (NEW_STYLES.includes(t.style)) {
+      const mag = t.style === 'magazine';
+      titleColor = t.style === 'glow' ? t.text : strong;
+      head = decorHtml(t, 'content', H) + `<div style="position:absolute;left:${t.style === 'split' ? 6 : 5.5}%;top:${(1.1 / H) * 100}%;width:${mag ? 0 : t.style === 'glow' ? 9 : 6}%;height:.5cqw;background:${hex(t.accent)}"></div>`;
+      if (mag) {
+        head += `<div style="position:absolute;left:5.5%;right:5.5%;top:${(1.18 / H) * 100}%;height:1px;background:${hex(t.primary)}"></div><div style="position:absolute;right:5.5%;top:6%;font:700 6cqw ${ff(t.headFont)};color:${hex(t.accent)}">${String(i + 2).padStart(2, '0')}</div>`;
+        titleCss = ';text-transform:uppercase;letter-spacing:.06em;right:18%;font-size:' + 3.8 * fsc + 'cqw';
+      }
+      if (t.style === 'split') titleCss += ';left:6%';
+    }
     const box = `background:${hex(t.surface)}`;
     let body = '';
     switch (d.layout) {
       case 'two_column':
-        body = `<div class="cols">${['left', 'right'].map((k, j) => d[k] ? `<div class="box" style="${box}">${ed(`${p}.${k}.heading`, d[k].heading, 'h4', `style="color:${hex(j ? t.accent : t.primary)}"`)}${list(`${p}.${k}.bullets`, d[k].bullets, 'font-size:.85em')}</div>` : '<div></div>').join('')}</div>`;
+        body = `<div class="cols">${['left', 'right'].map((k, j) => d[k] ? `<div class="box" style="${box}">${ed(`${p}.${k}.heading`, d[k].heading, 'h4', `style="color:${hex(j ? t.accent : strong)}"`)}${list(`${p}.${k}.bullets`, d[k].bullets, 'font-size:.85em')}</div>` : '<div></div>').join('')}</div>`;
         break;
       case 'definition':
-        body = `<div class="box" style="${box};border-left:1cqw solid ${hex(t.accent)}">${ed(`${p}.term`, d.term || d.title, 'div', `class="big" style="color:${hex(t.primary)}"`)}${ed(`${p}.definition`, d.definition || '', 'div')}${d.example ? `<div style="margin-top:.6em;color:${hex(t.muted)};font-style:italic"><b style="color:${hex(t.accent)}">Beispiel:</b> ${ed(`${p}.example`, d.example)}</div>` : ''}</div>`;
+        body = `<div class="box" style="${box};border-left:1cqw solid ${hex(t.accent)}">${ed(`${p}.term`, d.term || d.title, 'div', `class="big" style="color:${hex(strong)}"`)}${ed(`${p}.definition`, d.definition || '', 'div')}${d.example ? `<div style="margin-top:.6em;color:${hex(t.muted)};font-style:italic"><b style="color:${hex(t.accent)}">Beispiel:</b> ${ed(`${p}.example`, d.example)}</div>` : ''}</div>`;
         break;
       case 'quote':
-        body = `<div style="display:flex;gap:3%;height:100%;align-items:center"><div style="font:700 14cqw Georgia;color:${hex(t.accent)};line-height:.8;align-self:flex-start">“</div><div>${ed(`${p}.quote`, d.quote || '', 'div', `style="font-size:1.4em;font-style:italic;font-family:${t.headFont}"`)}${d.author ? `<div style="text-align:right;color:${hex(t.muted)};margin-top:.5em">— ${ed(`${p}.author`, d.author)}</div>` : ''}</div></div>`;
+        body = `<div style="display:flex;gap:3%;height:100%;align-items:center"><div style="font:700 14cqw Georgia;color:${hex(t.accent)};line-height:.8;align-self:flex-start">“</div><div>${ed(`${p}.quote`, d.quote || '', 'div', `style="font-size:1.4em;font-style:italic;font-family:${ff(t.headFont)}"`)}${d.author ? `<div style="text-align:right;color:${hex(t.muted)};margin-top:.5em">— ${ed(`${p}.author`, d.author)}</div>` : ''}</div></div>`;
         break;
       case 'steps': {
         const steps = d.steps?.length ? d.steps : (d.bullets || []).map((b, k) => ({ label: String(k + 1), text: b }));
@@ -243,7 +344,7 @@ function renderPreview() {
         break;
       }
       case 'agenda': case 'objectives': case 'summary':
-        body = (d.bullets || []).slice(0, 7).map((b, k) => `<div style="display:flex;align-items:center;gap:2.5%;margin-bottom:.5em"><span style="flex:none;width:5.5cqw;height:5.5cqw;border-radius:50%;display:grid;place-items:center;font-size:.8em;font-weight:700;background:${hex(k % 2 ? t.accent : t.primary)};color:${hex(t.onPrimary)}">${d.layout === 'agenda' ? k + 1 : d.layout === 'objectives' ? '◎' : '✓'}</span>${ed(`${p}.bullets.${k}`, b)}</div>`).join('');
+        body = (d.bullets || []).slice(0, 7).map((b, k) => `<div style="display:flex;align-items:center;gap:2.5%;margin-bottom:.5em"><span style="flex:none;width:5.5cqw;height:5.5cqw;border-radius:50%;display:grid;place-items:center;font-size:.8em;font-weight:700;background:${hex(k % 2 ? t.accent : t.primary)};color:${hex(k % 2 ? onAccentOf(t) : t.onPrimary)}">${d.layout === 'agenda' ? k + 1 : d.layout === 'objectives' ? '◎' : '✓'}</span>${ed(`${p}.bullets.${k}`, b)}</div>`).join('');
         break;
       case 'sources':
         body = list(`${p}.bullets`, d.bullets, `font-size:.75em;color:${hex(t.muted)}`);
@@ -255,8 +356,8 @@ function renderPreview() {
     const sol = d.layout === 'quiz' && d.questions?.some((q) => q.answer) ? 'Lösungen: ' + d.questions.map((q, k) => `${k + 1}. ${q.answer}`).join('; ') : '';
     const noteText = [d.notes, sol].filter(Boolean).join('\n');
     const notes = s.notes && noteText ? `<div class="notes">🗒 ${esc(noteText)}</div>` : '';
-    html.push(`<div class="slidewrap"><div class="${cls}" style="background:${hex(t.bg)};color:${hex(t.text)};font-family:${t.bodyFont}">${tools}${head}
-      ${ed(`${p}.title`, d.title, 'div', `class="hd" style="color:${hex(titleColor)};font-family:${t.headFont};font-size:${4.6 * fsc}cqw${state.logo ? ';right:18%' : ''}"`)}
+    html.push(`<div class="slidewrap"><div class="${cls}" style="background:${hex(t.bg)};color:${hex(t.text)};font-family:${ff(t.bodyFont)}">${tools}${head}
+      ${ed(`${p}.title`, titleText, 'div', `class="hd" style="color:${hex(titleColor)};font-family:${ff(t.headFont)};font-size:${4.6 * fsc}cqw${state.logo ? ';right:18%' : ''}${titleCss}"`)}
       <div class="bd" style="font-size:${3.1 * fsc}cqw">${body}</div>${logo}
       ${footer ? `<div class="ft">${esc(footer)}</div>` : ''}${num}</div>
       <div class="lbl">Folie ${i + 2} · ${layoutName}</div>${notes}</div>`);
