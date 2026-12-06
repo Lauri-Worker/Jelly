@@ -1,0 +1,522 @@
+/* Kartenschatz – Oberfläche */
+(function () {
+  const $ = (s) => document.querySelector(s);
+  const S = window.Store;
+
+  /* ---------------- Hilfen ---------------- */
+  const fmtCache = {};
+  function fmt(v, cur = S.state.currency) {
+    if (v == null || isNaN(v)) return '–';
+    fmtCache[cur] = fmtCache[cur] || new Intl.NumberFormat('de-DE', { style: 'currency', currency: cur });
+    return fmtCache[cur].format(v);
+  }
+  const priceOf = (c) => (S.state.currency === 'EUR' ? c.eur : c.usd);
+  const sum = (list) => list.reduce((a, c) => a + (priceOf(c) || 0), 0);
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+  const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+  let toastT;
+  function toast(msg, ms = 2200) {
+    const t = $('#toast');
+    t.textContent = msg; t.hidden = false;
+    t.style.animation = 'none'; void t.offsetWidth; t.style.animation = '';
+    clearTimeout(toastT); toastT = setTimeout(() => (t.hidden = true), ms);
+  }
+
+  function tileHTML(c, extra = '') {
+    return `<div class="img">${c.img ? `<img src="${esc(c.img)}" alt="" loading="lazy">` : ''}${extra}</div>
+      <div class="name">${esc(c.name)}</div>
+      <div class="meta">${esc(c.setName)}${c.number ? ' · ' + esc(c.number) : ''}</div>
+      <div class="price">${fmt(priceOf(c))}</div>`;
+  }
+
+  /* ---------------- Sheets ---------------- */
+  const stack = [];
+  function openSheet(id) {
+    const el = document.getElementById(id);
+    if (stack.includes(id)) return;
+    stack.push(id);
+    el.hidden = false;
+    syncBackdrop();
+  }
+  function closeSheet(id = stack[stack.length - 1]) {
+    if (!id) return;
+    const i = stack.indexOf(id);
+    if (i >= 0) stack.splice(i, 1);
+    document.getElementById(id).hidden = true;
+    syncBackdrop();
+    if (id === 'sheet-review' || id === 'sheet-search') resumeScan();
+  }
+  function syncBackdrop() {
+    const top = stack[stack.length - 1];
+    const b = $('#backdrop');
+    b.hidden = !top || document.getElementById(top).classList.contains('full');
+    b.style.zIndex = 30;
+    // Backdrop direkt unter dem obersten Sheet
+    stack.forEach((id, i) => (document.getElementById(id).style.zIndex = 31 + i * 2));
+    if (top) b.style.zIndex = 30 + (stack.length - 1) * 2;
+  }
+  $('#backdrop').addEventListener('click', () => closeSheet());
+  document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => closeSheet(b.closest('.sheet').id)));
+
+  /* ---------------- Startseite ---------------- */
+  let activeColl = 'all';
+  let filterText = '';
+  let sortMode = 'new';
+
+  function renderHome() {
+    const st = S.state;
+    const inColl = activeColl === 'all' ? st.cards : st.cards.filter((c) => c.collectionId === activeColl);
+    const coll = S.collection(activeColl);
+    $('#total-label').textContent = coll ? `Wert · ${coll.name}` : 'Gesamtwert';
+    $('#total-value').textContent = fmt(sum(inColl));
+    $('#total-sub').textContent = plural(inColl.length, 'Karte', 'Karten');
+
+    // Chips
+    const chips = [{ id: 'all', name: 'Alle', icon: '' }].concat(st.collections);
+    $('#chips').innerHTML = chips.map((c) => {
+      const n = c.id === 'all' ? st.cards.length : st.cards.filter((x) => x.collectionId === c.id).length;
+      return `<button class="chip ${c.id === activeColl ? 'on' : ''}" data-id="${esc(c.id)}">${c.icon ? c.icon + ' ' : ''}${esc(c.name)} · ${n}</button>`;
+    }).join('');
+
+    let list = inColl;
+    const f = filterText.trim().toLowerCase();
+    if (f) list = list.filter((c) => (c.name + ' ' + c.setName + ' ' + c.number + ' ' + c.rarity).toLowerCase().includes(f));
+    list = list.slice();
+    if (sortMode === 'value') list.sort((a, b) => (priceOf(b) || 0) - (priceOf(a) || 0));
+    else if (sortMode === 'name') list.sort((a, b) => a.name.localeCompare(b.name, 'de'));
+    else list.sort((a, b) => b.addedAt - a.addedAt);
+
+    $('#grid-title').textContent = f ? `${plural(list.length, 'Treffer', 'Treffer')}` : sortMode === 'new' ? 'Zuletzt hinzugefügt' : sortMode === 'value' ? 'Wertvollste Karten' : 'Alphabetisch';
+    $('#grid').innerHTML = list.map((c) => `<button class="tile" data-uid="${esc(c.uid)}">${tileHTML(c)}</button>`).join('');
+    $('#empty').hidden = st.cards.length > 0;
+  }
+
+  $('#chips').addEventListener('click', (e) => {
+    const b = e.target.closest('.chip'); if (!b) return;
+    activeColl = b.dataset.id; renderHome();
+  });
+  $('#filter').addEventListener('input', (e) => { filterText = e.target.value; renderHome(); });
+  $('#sort').addEventListener('change', (e) => { sortMode = e.target.value; renderHome(); });
+  $('#grid').addEventListener('click', (e) => {
+    const t = e.target.closest('.tile'); if (t) openCard(t.dataset.uid);
+  });
+
+  /* ---------------- Karte im Detail ---------------- */
+  function openCard(uid) {
+    const c = S.state.cards.find((x) => x.uid === uid); if (!c) return;
+    const opts = S.state.collections.map((k) => `<option value="${esc(k.id)}" ${k.id === c.collectionId ? 'selected' : ''}>${k.icon} ${esc(k.name)}</option>`).join('');
+    $('#card-detail').innerHTML = `
+      <div class="hero">
+        <img src="${esc(c.imgLarge || c.img)}" alt="${esc(c.name)}">
+        <div>
+          <h3>${esc(c.name)}</h3>
+          <div class="sub">${esc(c.setName)}</div>
+          <div class="big">${fmt(priceOf(c))}</div>
+          <dl>
+            <dt>Nummer</dt><dd>${esc(c.number)}${c.setTotal ? '/' + esc(c.setTotal) : ''}</dd>
+            ${c.rarity ? `<dt>Seltenheit</dt><dd>${esc(c.rarity)}</dd>` : ''}
+            <dt>Cardmarket</dt><dd>${fmt(c.eur, 'EUR')}</dd>
+            <dt>TCGplayer</dt><dd>${fmt(c.usd, 'USD')}</dd>
+            <dt>Hinzugefügt</dt><dd>${new Date(c.addedAt).toLocaleDateString('de-DE')}</dd>
+          </dl>
+          <div class="links">
+            ${c.cmUrl ? `<a href="${esc(c.cmUrl)}" target="_blank" rel="noopener">Cardmarket ↗</a>` : ''}
+            ${c.tcgUrl ? `<a href="${esc(c.tcgUrl)}" target="_blank" rel="noopener">TCGplayer ↗</a>` : ''}
+          </div>
+        </div>
+      </div>
+      <div class="actions">
+        <select id="card-move" aria-label="Sammlung">${opts}</select>
+        <button class="del" id="card-del">Löschen</button>
+      </div>`;
+    $('#card-move').onchange = (e) => { S.updateCard(uid, { collectionId: e.target.value }); toast('Verschoben'); };
+    $('#card-del').onclick = () => { S.removeCard(uid); closeSheet('sheet-card'); toast('Karte gelöscht'); };
+    openSheet('sheet-card');
+  }
+
+  /* ---------------- Sammlungen ---------------- */
+  function collRow(k, mode) {
+    const cards = S.state.cards.filter((c) => c.collectionId === k.id);
+    return `<li data-id="${esc(k.id)}">
+      <span class="coll-icon">${k.icon}</span>
+      <span class="coll-text"><strong>${esc(k.name)}</strong><small>${plural(cards.length, 'Karte', 'Karten')}</small></span>
+      ${mode === 'save' ? '<span class="coll-plus">+</span>'
+        : `<span class="coll-val">${fmt(sum(cards))}</span><button class="coll-del" data-del="${esc(k.id)}" aria-label="Sammlung löschen">✕</button>`}
+    </li>`;
+  }
+  function renderCollections() {
+    $('#coll-list').innerHTML = S.state.collections.map((k) => collRow(k, 'manage')).join('');
+    $('#save-list').innerHTML = S.state.collections.map((k) => collRow(k, 'save')).join('');
+  }
+  $('#dock-collections').addEventListener('click', () => { renderCollections(); openSheet('sheet-collections'); });
+  $('#coll-list').addEventListener('click', (e) => {
+    const del = e.target.closest('[data-del]');
+    if (del) {
+      const k = S.collection(del.dataset.del);
+      const n = S.state.cards.filter((c) => c.collectionId === k.id).length;
+      if (S.state.collections.length <= 1) return toast('Mindestens eine Sammlung muss bleiben');
+      if (!confirm(`„${k.name}" löschen?${n ? ` Die ${plural(n, 'Karte', 'Karten')} darin werden ebenfalls gelöscht.` : ''}`)) return;
+      S.removeCollection(k.id);
+      if (activeColl === k.id) activeColl = 'all';
+      renderCollections();
+      return;
+    }
+    const li = e.target.closest('li'); if (!li) return;
+    activeColl = li.dataset.id; renderHome(); closeSheet('sheet-collections');
+  });
+  function bindNewColl(formSel, inputSel) {
+    $(formSel).addEventListener('submit', (e) => {
+      e.preventDefault();
+      const v = $(inputSel).value.trim(); if (!v) return;
+      S.addCollection(v); $(inputSel).value = ''; renderCollections();
+    });
+  }
+  bindNewColl('#new-coll-form', '#new-coll-name');
+  bindNewColl('#new-coll-form2', '#new-coll-name2');
+
+  /* ---------------- Ausstehende (gescannte) Karten ---------------- */
+  const pending = [];
+  function addPending(card, { animate = true } = {}) {
+    const p = { ...card, tmp: S.uid() };
+    pending.push(p);
+    renderTray(p.tmp);
+    renderPendingUI();
+    if (animate && !$('#scanner').hidden) popPrice(card);
+    if (navigator.vibrate) navigator.vibrate(30);
+    return p;
+  }
+  function removePending(tmp) {
+    const i = pending.findIndex((p) => p.tmp === tmp);
+    if (i >= 0) pending.splice(i, 1);
+    renderTray(); renderPendingUI();
+  }
+  function renderTray(newTmp) {
+    $('#tray').innerHTML = pending.map((p) => `<div class="tray-item" data-tmp="${p.tmp}" style="${p.tmp === newTmp ? '' : 'animation:none'}">
+      <img src="${esc(p.img)}" alt="${esc(p.name)}"><button class="x" aria-label="Entfernen">×</button></div>`).join('');
+    const tr = $('#tray'); tr.scrollLeft = tr.scrollWidth;
+  }
+  $('#tray').addEventListener('click', (e) => {
+    const it = e.target.closest('.tray-item'); if (it) removePending(it.dataset.tmp);
+  });
+  function renderPendingUI() {
+    const n = pending.length;
+    $('#scan-total').textContent = fmt(sum(pending));
+    const rb = $('#review-btn');
+    rb.disabled = !n;
+    rb.textContent = n ? `${plural(n, 'Karte', 'Karten')} prüfen` : 'Prüfen';
+    $('#search-foot').hidden = !n;
+    $('#search-review').textContent = `${plural(n, 'Karte', 'Karten')} prüfen`;
+    $('#search-picked').textContent = n ? fmt(sum(pending)) : '';
+  }
+  function popPrice(card) {
+    const pop = $('#pop');
+    const v = priceOf(card);
+    pop.innerHTML = `${v != null ? '+' + fmt(v) : '+ –'}<small>${esc(card.name)}</small>`;
+    pop.classList.remove('show'); void pop.offsetWidth; pop.classList.add('show');
+    const tot = $('.scan-total');
+    tot.classList.remove('bump'); void tot.offsetWidth; tot.classList.add('bump');
+    const fr = $('#frame');
+    fr.classList.add('hit'); setTimeout(() => fr.classList.remove('hit'), 700);
+  }
+
+  /* ---------------- Prüfen ---------------- */
+  function renderReview() {
+    const n = pending.length;
+    $('#review-title').textContent = `${plural(n, 'Karte', 'Karten')} prüfen`;
+    $('#review-sum').textContent = fmt(sum(pending));
+    $('#review-grid').innerHTML = n
+      ? pending.map((p) => `<button class="tile" data-tmp="${p.tmp}">${tileHTML(p)}</button>`).join('')
+      : '<div class="note">Keine Karten mehr. Scanne weiter oder suche manuell.</div>';
+    $('#review-save').disabled = !n;
+    $('#review-save').textContent = n ? `${plural(n, 'Karte', 'Karten')} speichern` : 'Karten speichern';
+  }
+  function openReview() { pauseScan(); renderReview(); openSheet('sheet-review'); }
+  $('#review-btn').addEventListener('click', openReview);
+  $('#search-review').addEventListener('click', () => { closeSheet('sheet-search'); openReview(); });
+
+  let versionTarget = null;
+  $('#review-grid').addEventListener('click', async (e) => {
+    const t = e.target.closest('.tile'); if (!t) return;
+    const p = pending.find((x) => x.tmp === t.dataset.tmp); if (!p) return;
+    versionTarget = p;
+    $('#version-title').textContent = p.name;
+    const grid = $('#version-grid');
+    const known = p._options && p._options.filter((o) => o.name === p.name);
+    grid.innerHTML = '<div class="spinner"></div>';
+    openSheet('sheet-version');
+    try {
+      let list = await window.CardAPI.versions(p.name);
+      if (!list.length && known) list = known;
+      if (versionTarget !== p) return;
+      grid.innerHTML = list.map((o, i) => `<button class="tile ${o.cardId === p.cardId ? 'picked' : ''}" data-i="${i}">${tileHTML(o)}</button>`).join('')
+        || '<div class="note">Keine weiteren Versionen gefunden.</div>';
+      grid._list = list;
+    } catch {
+      grid.innerHTML = '<div class="note">Versionen konnten nicht geladen werden.</div>';
+    }
+  });
+  $('#version-grid').addEventListener('click', (e) => {
+    const t = e.target.closest('.tile'); if (!t || !versionTarget) return;
+    const o = $('#version-grid')._list[+t.dataset.i];
+    Object.assign(versionTarget, o);
+    closeSheet('sheet-version'); renderReview(); renderTray(); renderPendingUI();
+  });
+  $('#version-remove').addEventListener('click', () => {
+    if (!versionTarget) return;
+    removePending(versionTarget.tmp);
+    closeSheet('sheet-version'); renderReview();
+  });
+
+  /* ---------------- Speichern ---------------- */
+  $('#review-save').addEventListener('click', () => {
+    $('#save-count').textContent = `${plural(pending.length, 'Karte', 'Karten')} · ${fmt(sum(pending))}`;
+    renderCollections(); openSheet('sheet-save');
+  });
+  $('#save-list').addEventListener('click', (e) => {
+    const li = e.target.closest('li'); if (!li) return;
+    const k = S.collection(li.dataset.id);
+    const n = pending.length;
+    S.addCards(pending.map(({ tmp, _options, ...c }) => c), k.id);
+    pending.length = 0;
+    renderTray(); renderPendingUI();
+    while (stack.length) closeSheetSilently(stack[stack.length - 1]);
+    closeScanner();
+    activeColl = k.id; sortMode = 'new'; $('#sort').value = 'new';
+    renderHome();
+    toast(`${plural(n, 'Karte', 'Karten')} in „${k.name}" gespeichert`);
+  });
+  function closeSheetSilently(id) {
+    stack.splice(stack.indexOf(id), 1);
+    document.getElementById(id).hidden = true;
+    syncBackdrop();
+  }
+
+  /* ---------------- Manuelle Suche ---------------- */
+  let searchSeq = 0;
+  function openSearch(prefill = '') {
+    pauseScan();
+    $('#search-input').value = prefill;
+    $('#search-grid').innerHTML = '';
+    renderPendingUI();
+    openSheet('sheet-search');
+    setTimeout(() => $('#search-input').focus(), 250);
+    if (prefill) runSearch(prefill);
+  }
+  async function runSearch(q) {
+    q = q.trim(); if (!q) return;
+    const seq = ++searchSeq;
+    const grid = $('#search-grid');
+    grid.innerHTML = '<div class="spinner"></div>';
+    try {
+      const res = await window.CardAPI.search(q);
+      if (seq !== searchSeq) return;
+      grid._list = res;
+      grid.innerHTML = res.length
+        ? res.map((c, i) => `<button class="tile" data-i="${i}">${tileHTML(c)}</button>`).join('')
+        : '<div class="note">Nichts gefunden. Versuch den englischen Namen (z. B. „Charizard" statt „Glurak").</div>';
+    } catch (err) {
+      if (seq === searchSeq) grid.innerHTML = `<div class="note">Suche fehlgeschlagen – bist du online?<br><small>${esc(err.message)}</small></div>`;
+    }
+  }
+  $('#search-form').addEventListener('submit', (e) => { e.preventDefault(); $('#search-input').blur(); runSearch($('#search-input').value); });
+  $('#search-grid').addEventListener('click', (e) => {
+    const t = e.target.closest('.tile'); if (!t) return;
+    const c = $('#search-grid')._list[+t.dataset.i];
+    addPending(c, { animate: false });
+    t.classList.add('picked');
+    const count = pending.filter((p) => p.cardId === c.cardId).length;
+    let b = t.querySelector('.badge');
+    if (!b) { b = document.createElement('span'); b.className = 'badge'; t.querySelector('.img').appendChild(b); }
+    b.textContent = '×' + count;
+    toast(`${c.name} hinzugefügt · ${fmt(priceOf(c))}`, 1400);
+  });
+  $('#dock-search').addEventListener('click', () => openSearch());
+  $('#scan-manual').addEventListener('click', () => openSearch(lastOcr ? lastOcr.replace(/[^A-Za-zÀ-ÿ' .-]/g, ' ').replace(/\s+/g, ' ').trim() : ''));
+
+  /* ---------------- Scanner ---------------- */
+  const Cam = window.Scanner.Camera;
+  let scanning = false, paused = false, busy = false, mode = 'single';
+  let lastId = null, sawChange = true, lastOcr = '', loopT = null;
+
+  function status(t) { $('#scan-status').textContent = t; }
+
+  async function openScanner() {
+    $('#scanner').hidden = false;
+    document.body.style.overflow = 'hidden';
+    scanning = true; paused = false;
+    renderPendingUI();
+    status('Kamera wird gestartet …');
+    try {
+      await Cam.start($('#video'));
+    } catch (err) {
+      status(err.name === 'NotAllowedError' ? 'Kein Kamerazugriff erlaubt – du kannst Karten manuell suchen.' : 'Kamera nicht verfügbar: ' + err.message);
+      return;
+    }
+    if (!scanning) { Cam.stop(); return; }
+    $('#scan-torch').hidden = !Cam.hasTorch();
+    $('#torch-spacer').hidden = Cam.hasTorch();
+    status('Texterkennung wird geladen …');
+    try {
+      await window.Scanner.init((m) => {
+        if (m.progress != null && /load|initializ/i.test(m.status)) status(`Texterkennung wird geladen … ${Math.round(m.progress * 100)} %`);
+      });
+    } catch (err) {
+      status('Texterkennung nicht verfügbar – bitte manuell suchen.');
+      return;
+    }
+    hintIdle();
+    loop();
+  }
+  function hintIdle() {
+    status(mode === 'single' ? 'Halte eine Karte in den Rahmen' : 'Binderseite (3×3) einpassen und Auslöser drücken');
+  }
+  function closeScanner() {
+    scanning = false;
+    clearTimeout(loopT);
+    Cam.stop();
+    $('#scanner').hidden = true;
+    document.body.style.overflow = '';
+    $('#scan-torch').classList.remove('on');
+  }
+  function pauseScan() { paused = true; }
+  function resumeScan() {
+    if (!scanning || stack.length) return;
+    paused = false;
+  }
+
+  function loop() {
+    clearTimeout(loopT);
+    if (!scanning) return;
+    loopT = setTimeout(async () => {
+      if (scanning && !paused && !busy && mode === 'single') await scanOnce(false);
+      loop();
+    }, 450);
+  }
+
+  async function scanOnce(manual) {
+    if (busy) return;
+    const frame = $('#frame');
+    const shot = Cam.grab(frame);
+    if (!shot) return;
+    busy = true;
+    frame.classList.add('busy');
+    try {
+      if (mode === 'binder') {
+        status('Binderseite wird gelesen …');
+        const cells = window.Scanner.cells(shot);
+        let found = 0;
+        for (let i = 0; i < cells.length; i++) {
+          status(`Binderseite wird gelesen … ${i + 1}/9`);
+          const c = await identify(cells[i]);
+          if (c) { addPending(c); found++; }
+        }
+        status(found ? `${plural(found, 'Karte', 'Karten')} erkannt` : 'Keine Karte erkannt – näher ran oder mehr Licht?');
+        setTimeout(() => scanning && !busy && hintIdle(), 2500);
+      } else {
+        const r = await window.Scanner.readCard(shot);
+        if (r.blank) { sawChange = true; if (!manual) hintIdle(); }
+        if (r.ocrLine) lastOcr = r.ocrLine;
+        if (!r.blank && r.name && (r.exact || r.number)) {
+          status(`Suche „${r.ocrLine.slice(0, 28)}" …`);
+          const hit = await window.CardAPI.identify(r);
+          if (hit && hit.best) {
+            const isSame = hit.best.cardId === lastId;
+            if (manual || !isSame || sawChange) {
+              addPending({ ...hit.best, _options: hit.options });
+              lastId = hit.best.cardId; sawChange = false;
+              status(`${hit.best.name} erkannt · nächste Karte!`);
+            } else {
+              status(`${hit.best.name} ist schon drin · nächste Karte (oder Auslöser für ein weiteres Exemplar)`);
+            }
+          } else if (manual) status('Karte nicht gefunden – manuell suchen?');
+        } else if (manual) {
+          status('Nicht erkannt – Karte gerade halten, Name gut lesbar?');
+        }
+      }
+    } catch (err) {
+      console.warn(err);
+      status('Fehler: ' + err.message);
+    } finally {
+      busy = false;
+      frame.classList.remove('busy');
+    }
+  }
+  async function identify(cardCanvas) {
+    const r = await window.Scanner.readCard(cardCanvas);
+    if (r.blank || !r.name || !(r.exact || r.number)) return null;
+    const hit = await window.CardAPI.identify(r);
+    return hit && hit.best ? { ...hit.best, _options: hit.options } : null;
+  }
+
+  $('#dock-scan').addEventListener('click', openScanner);
+  $('#scan-close').addEventListener('click', closeScanner);
+  $('#shutter').addEventListener('click', async () => {
+    if (!scanning || !window.Scanner || !Cam.stream) return;
+    const wait = () => new Promise((r) => setTimeout(r, 80));
+    while (busy) await wait();
+    scanOnce(true);
+  });
+  $('#mode').addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    mode = b.dataset.mode;
+    $('#mode').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
+    $('#frame').classList.toggle('binder', mode === 'binder');
+    if (!busy) hintIdle();
+  });
+  $('#scan-torch').addEventListener('click', async (e) => {
+    const b = e.currentTarget;
+    const on = !b.classList.contains('on');
+    try { await Cam.torch(on); b.classList.toggle('on', on); } catch { toast('Licht nicht verfügbar'); }
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && scanning) { Cam.stop(); }
+    else if (!document.hidden && scanning && !Cam.stream) { Cam.start($('#video')).catch(() => {}); }
+  });
+
+  /* ---------------- Einstellungen ---------------- */
+  function renderSettings() {
+    $('#currency').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.cur === S.state.currency));
+  }
+  $('#btn-settings').addEventListener('click', () => { renderSettings(); openSheet('sheet-settings'); });
+  $('#currency').addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    S.setCurrency(b.dataset.cur); renderSettings(); renderPendingUI();
+  });
+  $('#btn-refresh').addEventListener('click', async (e) => {
+    const ids = [...new Set(S.state.cards.map((c) => c.cardId))];
+    if (!ids.length) return toast('Noch keine Karten');
+    const b = e.currentTarget; b.disabled = true; b.textContent = 'Aktualisiere …';
+    try { S.updatePrices(await window.CardAPI.prices(ids)); toast('Preise aktualisiert'); }
+    catch { toast('Aktualisierung fehlgeschlagen'); }
+    b.disabled = false; b.textContent = 'Preise aktualisieren';
+  });
+  $('#btn-export').addEventListener('click', () => {
+    const blob = new Blob([S.exportJSON()], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `kartenschatz-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  });
+  $('#file-import').addEventListener('change', async (e) => {
+    const f = e.target.files[0]; if (!f) return;
+    try { S.importJSON(await f.text()); activeColl = 'all'; toast('Sammlung importiert'); }
+    catch (err) { toast('Import fehlgeschlagen: ' + err.message); }
+    e.target.value = '';
+  });
+  $('#btn-wipe').addEventListener('click', () => {
+    if (!confirm('Wirklich alle Karten und Sammlungen löschen?')) return;
+    S.wipe(); activeColl = 'all'; closeSheet('sheet-settings'); toast('Alles gelöscht');
+  });
+
+  /* ---------------- Start ---------------- */
+  S.onChange(() => { renderHome(); });
+  renderHome();
+  renderPendingUI();
+  // Namensliste schon im Hintergrund holen
+  setTimeout(() => window.Scanner.loadSpecies(), 1500);
+
+  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+})();

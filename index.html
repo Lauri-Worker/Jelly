@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <title>Kartenschatz – Sammelkarten scannen</title>
+  <meta name="description" content="Sammelkarten mit der Kamera scannen, Wert sehen und in Sammlungen speichern.">
+  <meta name="theme-color" content="#0b0c0f">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Kartenschatz">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+  <!-- ============ Sammlung (Startseite) ============ -->
+  <main id="home" class="home">
+    <header class="home-head">
+      <div class="brand">
+        <img src="icons/icon.svg" alt="" width="28" height="28">
+        <span>Kartenschatz</span>
+      </div>
+      <button class="icon-btn" id="btn-settings" aria-label="Einstellungen">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+      </button>
+    </header>
+
+    <section class="total">
+      <div class="total-label" id="total-label">Gesamtwert</div>
+      <div class="total-value" id="total-value">0,00 €</div>
+      <div class="total-sub" id="total-sub">0 Karten</div>
+    </section>
+
+    <div class="search">
+      <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input id="filter" type="search" placeholder="Sammlung durchsuchen …" autocomplete="off">
+    </div>
+
+    <nav class="chips" id="chips"></nav>
+
+    <div class="section-head">
+      <h2 id="grid-title">Zuletzt hinzugefügt</h2>
+      <select id="sort" aria-label="Sortierung">
+        <option value="new">Neueste</option>
+        <option value="value">Wert ↓</option>
+        <option value="name">Name A–Z</option>
+      </select>
+    </div>
+
+    <div class="grid" id="grid"></div>
+    <div class="empty" id="empty" hidden>
+      <div class="empty-art">🃏</div>
+      <p><strong>Noch keine Karten.</strong><br>Tippe auf die Kamera und halte eine Karte in den Rahmen.</p>
+    </div>
+  </main>
+
+  <!-- Untere Leiste -->
+  <nav class="dock">
+    <button class="dock-btn" id="dock-collections" aria-label="Sammlungen">
+      <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
+    </button>
+    <button class="dock-btn primary" id="dock-scan" aria-label="Karten scannen">
+      <svg viewBox="0 0 24 24"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><rect x="9" y="7.5" width="6" height="9" rx="1"/></svg>
+    </button>
+    <button class="dock-btn" id="dock-search" aria-label="Karte suchen">
+      <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+    </button>
+  </nav>
+
+  <!-- ============ Scanner ============ -->
+  <section id="scanner" class="scanner" hidden>
+    <video id="video" playsinline muted autoplay></video>
+    <div class="scan-shade"></div>
+
+    <header class="scan-top">
+      <button class="round-btn" id="scan-close" aria-label="Schließen">
+        <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+      <div class="scan-total">
+        <small>Gesamtwert</small>
+        <strong id="scan-total">0,00 €</strong>
+      </div>
+      <button class="round-btn" id="scan-torch" aria-label="Licht" hidden>
+        <svg viewBox="0 0 24 24"><path d="M9 2h6v5l-2 3v12h-2V10L9 7z"/></svg>
+      </button>
+      <span class="round-spacer" id="torch-spacer"></span>
+    </header>
+
+    <div class="frame" id="frame">
+      <i class="c tl"></i><i class="c tr"></i><i class="c bl"></i><i class="c br"></i>
+      <div class="binder-grid" id="binder-grid"><i></i><i></i><i></i><i></i></div>
+      <div class="scanline"></div>
+      <div class="pop" id="pop"></div>
+    </div>
+
+    <footer class="scan-bottom">
+      <div class="scan-status" id="scan-status">Kamera wird gestartet …</div>
+      <div class="tray" id="tray"></div>
+      <div class="scan-controls">
+        <div class="seg" id="mode">
+          <button data-mode="single" class="on">Einzeln</button>
+          <button data-mode="binder">Binder</button>
+        </div>
+        <button class="shutter" id="shutter" aria-label="Jetzt scannen"><span></span></button>
+        <button class="review-btn" id="review-btn" disabled>Prüfen</button>
+      </div>
+      <button class="link-btn" id="scan-manual">Karte nicht erkannt? Manuell suchen</button>
+    </footer>
+  </section>
+
+  <!-- ============ Sheets ============ -->
+  <div class="backdrop" id="backdrop" hidden></div>
+
+  <!-- Prüfen -->
+  <section class="sheet full" id="sheet-review" hidden>
+    <header class="sheet-head">
+      <button class="text-btn" data-close>Zurück</button>
+      <h3 id="review-title">0 Karten prüfen</h3>
+      <span class="sheet-head-sum" id="review-sum"></span>
+    </header>
+    <p class="hint">Tippe eine Karte an, um die Version zu ändern oder sie zu entfernen.</p>
+    <div class="grid review-grid" id="review-grid"></div>
+    <div class="sheet-foot">
+      <button class="primary-btn" id="review-save">Karten speichern</button>
+    </div>
+  </section>
+
+  <!-- Speichern in -->
+  <section class="sheet" id="sheet-save" hidden>
+    <div class="grabber"></div>
+    <header class="sheet-head">
+      <div>
+        <h3>Speichern in</h3>
+        <small id="save-count"></small>
+      </div>
+      <button class="text-btn" data-close>Abbrechen</button>
+    </header>
+    <ul class="coll-list" id="save-list"></ul>
+    <form class="new-coll" id="new-coll-form">
+      <input id="new-coll-name" placeholder="Neue Sammlung …" maxlength="40">
+      <button class="small-btn" type="submit">Erstellen</button>
+    </form>
+  </section>
+
+  <!-- Version wählen -->
+  <section class="sheet" id="sheet-version" hidden>
+    <div class="grabber"></div>
+    <header class="sheet-head">
+      <div>
+        <h3 id="version-title">Version wählen</h3>
+        <small>Andere Drucke dieser Karte</small>
+      </div>
+      <button class="text-btn danger" id="version-remove">Entfernen</button>
+    </header>
+    <div class="grid small" id="version-grid"></div>
+  </section>
+
+  <!-- Suche -->
+  <section class="sheet full" id="sheet-search" hidden>
+    <header class="sheet-head">
+      <button class="text-btn" data-close>Schließen</button>
+      <h3>Karte suchen</h3>
+      <span class="sheet-head-sum" id="search-picked"></span>
+    </header>
+    <form class="search big" id="search-form">
+      <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input id="search-input" type="search" placeholder="Name, z. B. Pikachu oder Glurak 4/102" autocomplete="off" enterkeyhint="search">
+    </form>
+    <p class="hint" id="search-hint">Englische Kartennamen funktionieren am besten. Mit Nummer (z. B. „Pikachu 25") wird es genauer.</p>
+    <div class="grid small" id="search-grid"></div>
+    <div class="sheet-foot" id="search-foot" hidden>
+      <button class="primary-btn" id="search-review">Zum Prüfen</button>
+    </div>
+  </section>
+
+  <!-- Karte -->
+  <section class="sheet" id="sheet-card" hidden>
+    <div class="grabber"></div>
+    <div class="card-detail" id="card-detail"></div>
+  </section>
+
+  <!-- Sammlungen -->
+  <section class="sheet" id="sheet-collections" hidden>
+    <div class="grabber"></div>
+    <header class="sheet-head">
+      <h3>Sammlungen</h3>
+      <button class="text-btn" data-close>Fertig</button>
+    </header>
+    <ul class="coll-list" id="coll-list"></ul>
+    <form class="new-coll" id="new-coll-form2">
+      <input id="new-coll-name2" placeholder="Neue Sammlung …" maxlength="40">
+      <button class="small-btn" type="submit">Erstellen</button>
+    </form>
+  </section>
+
+  <!-- Einstellungen -->
+  <section class="sheet" id="sheet-settings" hidden>
+    <div class="grabber"></div>
+    <header class="sheet-head">
+      <h3>Einstellungen</h3>
+      <button class="text-btn" data-close>Fertig</button>
+    </header>
+    <div class="setting">
+      <span>Währung &amp; Preisquelle</span>
+      <div class="seg light" id="currency">
+        <button data-cur="EUR">€ Cardmarket</button>
+        <button data-cur="USD">$ TCGplayer</button>
+      </div>
+    </div>
+    <div class="setting col">
+      <button class="row-btn" id="btn-refresh">Preise aktualisieren</button>
+      <button class="row-btn" id="btn-export">Sammlung exportieren (JSON)</button>
+      <label class="row-btn">Sammlung importieren (JSON)<input type="file" id="file-import" accept="application/json,.json" hidden></label>
+      <button class="row-btn danger" id="btn-wipe">Alle Daten löschen</button>
+    </div>
+    <p class="fine">Erkennung per Texterkennung (Tesseract.js) direkt auf deinem Gerät. Kartendaten &amp; Preise: Pokémon TCG API. Deine Sammlung wird nur lokal in diesem Browser gespeichert. Kartenschatz ist ein Fanprojekt und steht in keiner Verbindung zu Nintendo, The Pokémon Company oder Game Freak.</p>
+  </section>
+
+  <div class="toast" id="toast" hidden></div>
+
+  <script src="js/store.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/scanner.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
