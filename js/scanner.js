@@ -21,7 +21,7 @@
       }
       this.stream = await navigator.mediaDevices.getUserMedia({
         audio: false,
-        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+        video: { facingMode: { ideal: 'environment' }, width: { ideal: 3840 }, height: { ideal: 2160 } },
       });
       video.srcObject = this.stream;
       await video.play().catch(() => {});
@@ -45,7 +45,7 @@
       if (t) await t.applyConstraints({ advanced: [{ torch: on }] });
     },
     /** Schneidet den sichtbaren Rahmen (Element) aus dem Videobild aus. */
-    grab(frameEl) {
+    grab(frameEl, maxH = 1400) {
       const v = this.video;
       if (!v || !v.videoWidth) return null;
       const vr = v.getBoundingClientRect();
@@ -56,7 +56,7 @@
       let sx = (fr.left - ox) / s, sy = (fr.top - oy) / s, sw = fr.width / s, sh = fr.height / s;
       sx = Math.max(0, sx); sy = Math.max(0, sy);
       sw = Math.min(sw, v.videoWidth - sx); sh = Math.min(sh, v.videoHeight - sy);
-      const scale = Math.min(1, 1400 / sh);
+      const scale = Math.min(1, maxH / sh);
       const c = document.createElement('canvas');
       c.width = Math.round(sw * scale); c.height = Math.round(sh * scale);
       c.getContext('2d').drawImage(v, sx, sy, sw, sh, 0, 0, c.width, c.height);
@@ -97,18 +97,6 @@
     const mean = sum / n;
     return Math.sqrt(Math.max(0, sum2 / n - mean * mean));
   }
-  /** Teilt ein Binder-Foto in 3×3 Karten. */
-  function cells(src) {
-    const out = [];
-    for (let r = 0; r < 3; r++) for (let col = 0; col < 3; col++) {
-      const c = document.createElement('canvas');
-      c.width = Math.round(src.width / 3); c.height = Math.round(src.height / 3);
-      c.getContext('2d').drawImage(src, (src.width / 3) * col, (src.height / 3) * r, src.width / 3, src.height / 3, 0, 0, c.width, c.height);
-      out.push(c);
-    }
-    return out;
-  }
-
   /* ---------------- Namensabgleich ---------------- */
   let species = null; // [{ key: 'mrmime', query: 'mime' }]
   async function loadSpecies() {
@@ -153,26 +141,37 @@
     'vmax', 'vstar', 'tera', 'ability', 'weakness', 'resistance', 'retreat', 'illus', 'put', 'this', 'card', 'your', 'the', 'and']);
   const fold = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
-  function matchName(line) {
-    const words = fold(line).replace(/[^a-z' .-]/g, ' ').split(/\s+/).map((w) => w.replace(/[^a-z]/g, '')).filter((w) => w.length >= 3 && !STOP.has(w));
-    if (!words.length) return null;
+  function wordsOf(line) {
+    return fold(line).replace(/[^a-z' .-]/g, ' ').split(/\s+/).map((w) => w.replace(/[^a-z]/g, '')).filter((w) => w.length >= 3 && !STOP.has(w));
+  }
+  function bestSpecies(words) {
     const cands = words.slice();
     for (let i = 0; i < words.length - 1; i++) cands.push(words[i] + words[i + 1]);
     let best = null;
-    if (species && species.length) {
-      for (const w of cands) {
-        const max = w.length <= 4 ? 0 : w.length <= 7 ? 1 : 2;
-        for (const s of species) {
-          const d = lev(w, s.key, max);
-          if (d <= max && (!best || d < best.d || (d === best.d && s.key.length > best.key.length))) best = { ...s, d };
-          if (best && best.d === 0 && best.key === w) break;
-        }
+    for (const w of cands) {
+      const max = w.length <= 4 ? 0 : w.length <= 7 ? 1 : 2;
+      for (const s of species) {
+        const d = lev(w, s.key, max);
+        if (d <= max && (!best || d < best.d || (d === best.d && s.key.length > best.key.length))) best = { ...s, d };
       }
     }
-    if (best) return { name: best.query, exact: true };
-    // Fallback (Trainer-/Energiekarten oder ohne Namensliste): längstes Wort
+    return best;
+  }
+  /** Sucht in (mehrzeiligem) OCR-Text den besten Pokémon-Namen. */
+  function matchName(text) {
+    const lines = String(text || '').split(/\n+/).filter((l) => l.trim());
+    let best = null, bestLine = '';
+    if (species && species.length) {
+      for (const line of lines) {
+        const b = bestSpecies(wordsOf(line));
+        if (b && (!best || b.d < best.d || (b.d === best.d && b.key.length > best.key.length))) { best = b; bestLine = line; }
+      }
+    }
+    if (best) return { name: best.query, exact: true, line: bestLine.trim() };
+    // Fallback (Trainer-/Energiekarten oder ohne Namensliste): längstes Wort der ersten Zeile
+    const words = wordsOf(lines[0] || '');
     const w = words.sort((a, b) => b.length - a.length)[0];
-    return w.length >= 4 ? { name: w, exact: false } : null;
+    return w && w.length >= 4 ? { name: w, exact: false, line: (lines[0] || '').trim() } : null;
   }
 
   /* ---------------- OCR ---------------- */
@@ -204,6 +203,18 @@
     return loading;
   }
 
+  async function ocrData(canvas, psm) {
+    await worker.setParameters({ tessedit_pageseg_mode: psm, user_defined_dpi: '300' });
+    const { data } = await worker.recognize(canvas);
+    return data;
+  }
+  function linesOf(data) {
+    if (Array.isArray(data.lines) && data.lines.length) return data.lines;
+    const out = [];
+    (data.blocks || []).forEach((b) => (b.paragraphs || []).forEach((p) => (p.lines || []).forEach((l) => out.push(l))));
+    return out;
+  }
+
   async function ocr(canvas, psm) {
     await worker.setParameters({ tessedit_pageseg_mode: psm, user_defined_dpi: '300' });
     const { data } = await worker.recognize(canvas);
@@ -223,17 +234,74 @@
     if (!m) return { blank: false, ocrLine: line };
     const bottom = crop(card, 0, 0.87, 1, 0.12, 1000);
     enhance(bottom);
-    const btext = await ocr(bottom, '11');
-    const num = btext.replace(/[Oo]/g, '0').replace(/[Il|]/g, '1').match(/(\d{1,3})\s*\/\s*(\d{2,3})/);
-    return {
-      blank: false,
-      name: m.name,
-      exact: m.exact,
-      number: num ? String(parseInt(num[1], 10)) : null,
-      total: num ? parseInt(num[2], 10) : null,
-      ocrLine: line,
-    };
+    const n = parseNumber(await ocr(bottom, '11'));
+    return { blank: false, name: m.name, exact: m.exact, number: n.number, total: n.total, ocrLine: line };
   }
 
-  window.Scanner = { Camera, init, readCard, cells, matchName, loadSpecies };
+  function parseNumber(text) {
+    const num = text.replace(/[Oo]/g, '0').replace(/[Il|]/g, '1').match(/(\d{1,3})\s*\/\s*(\d{2,3})/);
+    return num ? { number: String(parseInt(num[1], 10)), total: parseInt(num[2], 10) } : { number: null, total: null };
+  }
+
+  /**
+   * Liest eine ganze Binderseite. Statt die Seite starr in 3×3 Felder zu schneiden,
+   * wird der gesamte Text gelesen und jeder gefundene Pokémon-Name als eine Karte
+   * gezählt – so ist egal, wie schief oder groß die Seite im Rahmen sitzt.
+   * Rückgabe: Liste von { name, exact, number, total, ocrLine } (Lesereihenfolge).
+   */
+  async function readPage(page, onStep) {
+    const scale = Math.min(2.2, Math.max(1, 2200 / page.width));
+    const big = document.createElement('canvas');
+    big.width = Math.round(page.width * scale); big.height = Math.round(page.height * scale);
+    const g = big.getContext('2d', { willReadFrequently: true });
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(page, 0, 0, big.width, big.height);
+    enhance(big);
+    const data = await ocrData(big, '11');
+
+    // Kandidaten: Zeilen, die einen Pokémon-Namen enthalten
+    let cands = [];
+    for (const l of linesOf(data)) {
+      const m = species && species.length ? bestSpecies(wordsOf(l.text || '')) : null;
+      if (!m) continue;
+      const b = l.bbox;
+      cands.push({ name: m.query, d: m.d, line: (l.text || '').trim(), x: b.x0, y: b.y0, cx: (b.x0 + b.x1) / 2, cy: (b.y0 + b.y1) / 2, h: b.y1 - b.y0 });
+    }
+    if (!cands.length) return [];
+    // Kartennamen sind groß gedruckt – kleine Treffer (z. B. „Entwickelt sich aus …", Attackentext) verwerfen
+    const maxH = Math.max(...cands.map((c) => c.h));
+    cands = cands.filter((c) => c.h >= maxH * 0.55);
+    // Treffer, die zu nah beieinander liegen, gehören zur selben Karte
+    const cardW = big.width / 3.4, cardH = big.height / 3.4;
+    cands.sort((a, b) => b.h - a.h || a.d - b.d);
+    const picked = [];
+    for (const c of cands) {
+      if (picked.some((p) => Math.abs(p.cx - c.cx) < cardW * 0.6 && Math.abs(p.cy - c.cy) < cardH * 0.6)) continue;
+      picked.push(c);
+    }
+    // Lesereihenfolge: Reihe für Reihe
+    const rowH = big.height / 3;
+    picked.sort((a, b) => Math.floor(a.cy / rowH) - Math.floor(b.cy / rowH) || a.cx - b.cx);
+
+    // Sammlernummer unten links/rechts auf der Karte versuchen (klappt nur bei scharfen Fotos)
+    const out = [];
+    for (let i = 0; i < picked.length; i++) {
+      const c = picked[i];
+      if (onStep) onStep(i + 1, picked.length);
+      let n = { number: null, total: null };
+      try {
+        const x0 = Math.max(0, c.x - cardW * 0.12), y0 = Math.min(big.height - 1, c.y + cardH * 0.80);
+        const w = Math.min(big.width - x0, cardW * 1.15), h = Math.min(big.height - y0, cardH * 0.25);
+        if (w > 20 && h > 10) {
+          const strip = crop(big, x0 / big.width, y0 / big.height, w / big.width, h / big.height, 1400);
+          enhance(strip);
+          n = parseNumber(await ocr(strip, '11'));
+        }
+      } catch {}
+      out.push({ blank: false, name: c.name, exact: true, number: n.number, total: n.total, ocrLine: c.line });
+    }
+    return out;
+  }
+
+  window.Scanner = { Camera, init, readCard, readPage, matchName, loadSpecies };
 })();

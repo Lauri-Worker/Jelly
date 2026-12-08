@@ -336,7 +336,7 @@
 
   /* ---------------- Scanner ---------------- */
   const Cam = window.Scanner.Camera;
-  let scanning = false, paused = false, busy = false, mode = 'single';
+  let scanning = false, paused = false, busy = false, mode = 'single', ocrReady = false;
   let lastId = null, sawChange = true, lastOcr = '', loopT = null;
 
   function status(t) { $('#scan-status').textContent = t; }
@@ -365,6 +365,7 @@
       status('Texterkennung nicht verfügbar – bitte manuell suchen.');
       return;
     }
+    ocrReady = true;
     hintIdle();
     loop();
   }
@@ -397,21 +398,24 @@
   async function scanOnce(manual) {
     if (busy) return;
     const frame = $('#frame');
-    const shot = Cam.grab(frame);
+    const shot = Cam.grab(frame, mode === 'binder' ? 3600 : 1400);
     if (!shot) return;
     busy = true;
     frame.classList.add('busy');
     try {
       if (mode === 'binder') {
         status('Binderseite wird gelesen …');
-        const cells = window.Scanner.cells(shot);
+        const reads = await window.Scanner.readPage(shot, (i, n) => status(`${n} Karten gefunden · suche ${i}/${n} …`));
         let found = 0;
-        for (let i = 0; i < cells.length; i++) {
-          status(`Binderseite wird gelesen … ${i + 1}/9`);
-          const c = await identify(cells[i]);
-          if (c) { addPending(c); found++; }
+        for (let i = 0; i < reads.length; i++) {
+          status(`${reads.length} Karten gefunden · Preise ${i + 1}/${reads.length} …`);
+          const hit = await window.CardAPI.identify(reads[i]).catch(() => null);
+          if (hit && hit.best) { addPending({ ...hit.best, _options: hit.options }); found++; }
         }
-        status(found ? `${plural(found, 'Karte', 'Karten')} erkannt` : 'Keine Karte erkannt – näher ran oder mehr Licht?');
+        const filled = reads.length;
+        status(found
+          ? `${plural(found, 'Karte', 'Karten')} erkannt${filled > found ? ` · ${filled - found} nicht gefunden` : ''} · fehlt eine? Einzeln scannen`
+          : 'Keine Karte erkannt – Seite ganz in den Rahmen, gerade halten, ohne Spiegelung');
         setTimeout(() => scanning && !busy && hintIdle(), 2500);
       } else {
         const r = await window.Scanner.readCard(shot);
@@ -442,17 +446,12 @@
       frame.classList.remove('busy');
     }
   }
-  async function identify(cardCanvas) {
-    const r = await window.Scanner.readCard(cardCanvas);
-    if (r.blank || !r.name || !(r.exact || r.number)) return null;
-    const hit = await window.CardAPI.identify(r);
-    return hit && hit.best ? { ...hit.best, _options: hit.options } : null;
-  }
 
   $('#dock-scan').addEventListener('click', openScanner);
   $('#scan-close').addEventListener('click', closeScanner);
   $('#shutter').addEventListener('click', async () => {
     if (!scanning || !window.Scanner || !Cam.stream) return;
+    if (!ocrReady) return toast('Texterkennung lädt noch – einen Moment');
     const wait = () => new Promise((r) => setTimeout(r, 80));
     while (busy) await wait();
     scanOnce(true);
@@ -462,7 +461,7 @@
     mode = b.dataset.mode;
     $('#mode').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
     $('#frame').classList.toggle('binder', mode === 'binder');
-    if (!busy) hintIdle();
+    if (!busy && ocrReady) hintIdle();
   });
   $('#scan-torch').addEventListener('click', async (e) => {
     const b = e.currentTarget;
