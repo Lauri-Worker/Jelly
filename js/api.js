@@ -1,115 +1,199 @@
-/* Kartenschatz – Kartendaten & Preise über die Pokémon TCG API (api.pokemontcg.io) */
+/* Kartenschatz – Kartendaten & Preise über TCGdex (api.tcgdex.net, kostenlos, ohne Schlüssel)
+ * Deutsche und englische Karten; Preise von Cardmarket (€) und TCGplayer ($). */
 (function () {
-  const BASE = 'https://api.pokemontcg.io/v2/cards';
-  const SELECT = 'id,name,number,rarity,set,images,tcgplayer,cardmarket';
-  const cache = new Map();
+  const BASE = window.KS_API || 'https://api.tcgdex.net/v2/';
+  const listCache = new Map();
+  const cardCache = new Map();
 
-  function pickUsd(tcg) {
-    const p = tcg && tcg.prices;
-    if (!p) return null;
-    const order = ['holofoil', 'normal', 'reverseHolofoil', '1stEditionHolofoil', 'unlimitedHolofoil', '1stEditionNormal', 'unlimited'];
-    const keys = order.filter((k) => p[k]).concat(Object.keys(p).filter((k) => !order.includes(k)));
+  async function getJSON(url) {
+    const r = await fetch(url);
+    if (r.status === 404) return null;
+    if (!r.ok) throw new Error('Kartendatenbank antwortet nicht (' + r.status + ')');
+    return r.json();
+  }
+
+  /** Kartenliste (nur id, localId, name, image). Filter sind „enthält"-Suchen. */
+  function list(lang, params) {
+    const u = new URL(BASE + lang + '/cards');
+    Object.entries(params).forEach(([k, v]) => u.searchParams.set(k, v));
+    u.searchParams.set('pagination:itemsPerPage', '250');
+    const key = u.toString();
+    if (!listCache.has(key)) {
+      const p = getJSON(key).then((d) => (Array.isArray(d) ? d : []));
+      listCache.set(key, p);
+      p.catch(() => listCache.delete(key));
+    }
+    return listCache.get(key);
+  }
+
+  /* ---------- Preise ---------- */
+  const num = (v) => (typeof v === 'number' && isFinite(v) && v > 0 ? v : null);
+  function pickEur(cm) {
+    if (!cm) return null;
+    return num(cm.trend) ?? num(cm.avg) ?? num(cm.avg7) ?? num(cm.avg30) ?? num(cm.low)
+      ?? num(cm['trend-holo']) ?? num(cm['avg-holo']) ?? num(cm['avg30-holo']) ?? num(cm['low-holo']);
+  }
+  function pickUsd(tp) {
+    if (!tp) return null;
+    const order = ['holofoil', 'normal', 'reverse-holofoil', 'reverseHolofoil', '1st-edition-holofoil', '1st-edition', 'unlimited-holofoil', 'unlimited'];
+    const keys = order.filter((k) => tp[k] && typeof tp[k] === 'object')
+      .concat(Object.keys(tp).filter((k) => !order.includes(k) && tp[k] && typeof tp[k] === 'object'));
     for (const k of keys) {
-      const v = p[k].market ?? p[k].mid ?? p[k].low;
-      if (typeof v === 'number') return v;
+      const v = tp[k];
+      const p = num(v.marketPrice) ?? num(v.market) ?? num(v.midPrice) ?? num(v.mid) ?? num(v.lowPrice) ?? num(v.low);
+      if (p) return p;
     }
     return null;
   }
-  function pickEur(cm) {
-    const p = cm && cm.prices;
-    if (!p) return null;
-    const v = p.trendPrice || p.averageSellPrice || p.avg7 || p.avg30 || p.lowPrice;
-    return typeof v === 'number' ? v : null;
-  }
 
-  function normalize(c) {
+  function normalize(c, lang) {
+    const pr = c.pricing || {};
+    const img = c.image || '';
+    const name = c.name || '';
     return {
       cardId: c.id,
-      name: c.name,
-      number: c.number,
+      lang,
+      name,
+      number: c.localId || '',
       rarity: c.rarity || '',
       setName: c.set ? c.set.name : '',
-      setTotal: c.set ? (c.set.printedTotal || c.set.total) : null,
-      setDate: c.set ? c.set.releaseDate : '',
-      img: c.images ? c.images.small : '',
-      imgLarge: c.images ? c.images.large : '',
-      usd: pickUsd(c.tcgplayer),
-      eur: pickEur(c.cardmarket),
-      tcgUrl: c.tcgplayer ? c.tcgplayer.url : '',
-      cmUrl: c.cardmarket ? c.cardmarket.url : '',
+      setTotal: c.set && c.set.cardCount ? c.set.cardCount.official || null : null,
+      img: img ? img + '/low.webp' : '',
+      imgLarge: img ? img + '/high.webp' : '',
+      usd: pickUsd(pr.tcgplayer),
+      eur: pickEur(pr.cardmarket),
+      cmUrl: 'https://www.cardmarket.com/de/Pokemon/Products/Search?searchString=' + encodeURIComponent(name),
+      tcgUrl: 'https://www.tcgplayer.com/search/pokemon/product?q=' + encodeURIComponent(name),
     };
   }
 
-  async function query(q, pageSize = 30) {
-    const key = q + '|' + pageSize;
-    if (cache.has(key)) return cache.get(key);
-    const url = `${BASE}?q=${encodeURIComponent(q)}&pageSize=${pageSize}&orderBy=-set.releaseDate&select=${SELECT}`;
-    const p = fetch(url).then(async (r) => {
-      if (!r.ok) throw new Error('API-Fehler ' + r.status);
-      const j = await r.json();
-      return (j.data || []).map(normalize);
-    });
-    cache.set(key, p);
-    p.catch(() => cache.delete(key));
-    return p;
+  /** Vollständige Karte inkl. Set und Preisen. */
+  function card(lang, id, fresh = false) {
+    const key = lang + '/' + id;
+    if (fresh) cardCache.delete(key);
+    if (!cardCache.has(key)) {
+      const p = (async () => {
+        const c = await getJSON(BASE + lang + '/cards/' + encodeURIComponent(id));
+        if (!c) return null;
+        const n = normalize(c, lang);
+        // Fehlende Preise/Bilder (manche deutschen Einträge) aus dem englischen Datensatz ergänzen
+        if (lang !== 'en' && (n.eur == null && n.usd == null || !n.img)) {
+          const e = await getJSON(BASE + 'en/cards/' + encodeURIComponent(id)).catch(() => null);
+          if (e) {
+            const en = normalize(e, 'en');
+            if (n.eur == null) n.eur = en.eur;
+            if (n.usd == null) n.usd = en.usd;
+            if (!n.img) { n.img = en.img; n.imgLarge = en.imgLarge; }
+            if (!n.setName) n.setName = en.setName;
+            if (!n.setTotal) n.setTotal = en.setTotal;
+          }
+        }
+        return n;
+      })();
+      cardCache.set(key, p);
+      p.catch(() => cardCache.delete(key));
+    }
+    return cardCache.get(key);
   }
 
-  const esc = (s) => s.replace(/["\\]/g, '').trim();
+  /* ---------- Reihenfolge: neuere Serien zuerst ---------- */
+  const SERIES = ['me', 'sv', 'swsh', 'sm', 'xy', 'bw', 'hgss', 'pl', 'dp', 'ex', 'ecard', 'neo', 'gym', 'base'];
+  function age(id) {
+    const s = String(id).toLowerCase();
+    const i = SERIES.findIndex((p) => new RegExp('^' + p + '(\\d|p|-|\\.)').test(s));
+    return i < 0 ? SERIES.length : i;
+  }
+  const newestFirst = (a, b) => age(a.id) - age(b.id) || (b.id > a.id ? 1 : -1);
 
-  /** Freitextsuche: „Pikachu", „Glurak 4/102", „Charizard 4" */
+  async function details(lang, resumes, max) {
+    const picked = resumes.slice(0, max);
+    const out = [];
+    for (let i = 0; i < picked.length; i += 8) {
+      const chunk = await Promise.all(picked.slice(i, i + 8).map((r) => card(lang, r.id).catch(() => null)));
+      chunk.forEach((c) => c && out.push(c));
+    }
+    return out;
+  }
+
+  const clean = (s) => String(s).replace(/[♀♂]/g, '').replace(/\s+/g, ' ').trim();
+  const sameNum = (localId, n) => parseInt(String(localId).replace(/\D/g, ''), 10) === parseInt(n, 10);
+
+  /** Freitextsuche: „Glurak", „Pikachu 25", „Charizard 4/102" – deutsch und englisch. */
   async function search(text) {
     const m = text.match(/(\d{1,3})\s*(?:\/\s*(\d{1,3}))?\s*$/);
     let name = text, number = null, total = null;
-    if (m && m.index > 0) { name = text.slice(0, m.index); number = String(parseInt(m[1], 10)); total = m[2] ? parseInt(m[2], 10) : null; }
-    name = esc(name);
-    if (!name) return [];
-    const nameQ = name.includes(' ') ? `name:"${name}*"` : `name:${name}*`;
-    let res = [];
-    if (number) {
-      res = await query(`${nameQ} number:${number}`);
-      if (total) { const f = res.filter((c) => c.setTotal === total); if (f.length) res = f; }
+    if (m && m.index > 0) { name = text.slice(0, m.index); number = m[1]; total = m[2] ? parseInt(m[2], 10) : null; }
+    name = clean(name);
+    if (name.length < 2) return [];
+    const langs = ['de', 'en'];
+    const lists = await Promise.all(langs.map((l) => list(l, number ? { name, localId: String(parseInt(number, 10)) } : { name }).catch(() => [])));
+    const all = [];
+    const seen = new Set();
+    for (let i = 0; i < langs.length; i++) {
+      let rs = lists[i];
+      if (number) rs = rs.filter((r) => sameNum(r.localId, number));
+      rs.sort(newestFirst);
+      for (const r of rs) {
+        if (seen.has(r.id)) continue;
+        seen.add(r.id);
+        all.push({ lang: langs[i], r });
+      }
     }
-    if (!res.length) res = await query(nameQ);
-    if (!res.length && !name.includes(' ')) res = await query(`name:*${name}*`);
+    const res = [];
+    for (let i = 0; i < Math.min(all.length, 36); i += 8) {
+      const chunk = await Promise.all(all.slice(i, i + 8).map((x) => card(x.lang, x.r.id).catch(() => null)));
+      chunk.forEach((c) => c && res.push(c));
+    }
+    if (total) { const f = res.filter((c) => c.setTotal === total); if (f.length) return f; }
     return res;
   }
 
-  /** Treffer für eine Scan-Erkennung (Name + evtl. Nummer) */
-  async function identify({ name, number, total, ocrLine }) {
-    const word = esc(name).split(/\s+/).sort((a, b) => b.length - a.length)[0];
-    if (!word) return null;
-    let res = [];
-    if (number) {
-      res = await query(`name:*${word}* number:${number}`, 50);
-      if (total && res.length > 1) {
-        const f = res.filter((c) => c.setTotal === total);
-        if (f.length) res = f;
+  /** Treffer für eine Scan-Erkennung: { name, lang, number, total, ocrLine } */
+  async function identify({ name, lang = 'de', number, total, ocrLine }) {
+    name = clean(name);
+    if (!name) return null;
+    const langs = lang === 'en' ? ['en', 'de'] : [lang, 'en'];
+    for (const l of langs) {
+      let rs = await list(l, { name });
+      if (!rs.length) continue;
+      // bevorzugt den Namen, der der erkannten Zeile am nächsten ist (z. B. „Wolly V" statt „Wolly")
+      const line = ' ' + String(ocrLine || name).toLowerCase().replace(/[^a-z0-9äöüß ]/g, ' ') + ' ';
+      const score = (r) => {
+        let s = 0;
+        r.name.toLowerCase().replace(/[^a-z0-9äöüß ]/g, ' ').split(/\s+/).filter(Boolean)
+          .forEach((t) => { s += line.includes(' ' + t + ' ') ? t.length : -2; });
+        return s;
+      };
+      let pool = rs;
+      if (number) {
+        const byNum = rs.filter((r) => sameNum(r.localId, number));
+        if (byNum.length) pool = byNum;
       }
+      pool = pool.slice().sort((a, b) => score(b) - score(a) || newestFirst(a, b));
+      let cards = await details(l, pool, number ? 12 : 6);
+      if (!cards.length) continue;
+      if (total) {
+        const f = cards.filter((c) => c.setTotal === total);
+        if (f.length) cards = f.concat(cards.filter((c) => !f.includes(c)));
+      }
+      return { best: cards[0], options: cards };
     }
-    if (!res.length) res = await query(`name:*${word}*`, 50);
-    if (!res.length) return null;
-    // bevorzugt den Namen, der der erkannten Zeile am nächsten ist (z. B. „Dubwool V" statt „Dubwool")
-    const line = (ocrLine || name).toLowerCase().replace(/[^a-z0-9 ]/g, ' ');
-    const score = (c) => {
-      const n = c.name.toLowerCase().replace(/[^a-z0-9 ]/g, ' ');
-      let s = 0;
-      n.split(/\s+/).filter(Boolean).forEach((t) => { if (new RegExp('\\b' + t + '\\b').test(line)) s += t.length; else s -= 2; });
-      return s;
-    };
-    res = res.slice().sort((a, b) => score(b) - score(a));
-    return { best: res[0], options: res };
+    return null;
   }
 
-  /** Alle Drucke mit exakt diesem Namen */
-  function versions(name) { return query(`name:"${esc(name)}"`, 60); }
+  /** Alle Drucke mit genau diesem Namen (für „Version wählen"). */
+  async function versions(name, lang = 'de') {
+    const rs = (await list(lang, { name: 'eq:' + name }).catch(() => [])).sort(newestFirst);
+    return details(lang, rs, 36);
+  }
 
-  /** Aktuelle Preise für eine Liste von IDs */
-  async function prices(ids) {
+  /** Aktuelle Preise für gespeicherte Karten: [{cardId, lang}] → { id: {usd, eur} } */
+  async function prices(items) {
     const out = {};
-    for (let i = 0; i < ids.length; i += 20) {
-      const chunk = ids.slice(i, i + 20);
-      const res = await query('(' + chunk.map((id) => `id:"${esc(id)}"`).join(' OR ') + ')', 20);
-      res.forEach((c) => { out[c.cardId] = { usd: c.usd, eur: c.eur }; });
+    for (let i = 0; i < items.length; i += 8) {
+      const chunk = items.slice(i, i + 8);
+      const res = await Promise.all(chunk.map((it) => card(it.lang || 'en', it.cardId, true).catch(() => null)));
+      res.forEach((c, j) => { if (c) out[chunk[j].cardId] = { usd: c.usd, eur: c.eur }; });
     }
     return out;
   }

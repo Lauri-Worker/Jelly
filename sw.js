@@ -1,6 +1,6 @@
 /* Kartenschatz – Offline-Cache für die App-Hülle */
-const CACHE = 'kartenschatz-v2';
-const SHELL = ['./', 'index.html', 'css/style.css', 'js/store.js', 'js/api.js', 'js/scanner.js', 'js/app.js',
+const CACHE = 'kartenschatz-v3';
+const SHELL = ['./', 'index.html', 'css/style.css', 'js/store.js', 'js/api.js', 'js/scanner.js', 'js/app.js', 'data/names.json',
   'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {
@@ -18,7 +18,7 @@ self.addEventListener('fetch', (e) => {
     e.respondWith(fetch(e.request).then((r) => {
       const copy = r.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); return r;
     }).catch(() => caches.match(e.request).then((r) => r || caches.match('index.html'))));
-  } else if (url.hostname === 'cdn.jsdelivr.net' || url.hostname === 'images.pokemontcg.io') {
+  } else if (url.hostname === 'cdn.jsdelivr.net' || url.hostname === 'assets.tcgdex.net' || url.hostname === 'images.pokemontcg.io') {
     // Texterkennung & Kartenbilder: Cache zuerst
     e.respondWith(caches.match(e.request).then((hit) => hit || fetch(e.request).then((r) => {
       if (r.ok || r.type === 'opaque') { const copy = r.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); }

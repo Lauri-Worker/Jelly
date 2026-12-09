@@ -23,8 +23,10 @@
     clearTimeout(toastT); toastT = setTimeout(() => (t.hidden = true), ms);
   }
 
+  // Fehlt ein deutsches Kartenbild, das englische nehmen
+  const IMG_FALLBACK = "if(this.src.indexOf('/de/')>0){this.src=this.src.replace('/de/','/en/')}else{this.onerror=null;this.style.visibility='hidden'}";
   function tileHTML(c, extra = '') {
-    return `<div class="img">${c.img ? `<img src="${esc(c.img)}" alt="" loading="lazy">` : ''}${extra}</div>
+    return `<div class="img">${c.img ? `<img src="${esc(c.img)}" alt="" loading="lazy" onerror="${IMG_FALLBACK}">` : ''}${extra}</div>
       <div class="name">${esc(c.name)}</div>
       <div class="meta">${esc(c.setName)}${c.number ? ' · ' + esc(c.number) : ''}</div>
       <div class="price">${fmt(priceOf(c))}</div>`;
@@ -108,7 +110,7 @@
     const opts = S.state.collections.map((k) => `<option value="${esc(k.id)}" ${k.id === c.collectionId ? 'selected' : ''}>${k.icon} ${esc(k.name)}</option>`).join('');
     $('#card-detail').innerHTML = `
       <div class="hero">
-        <img src="${esc(c.imgLarge || c.img)}" alt="${esc(c.name)}">
+        <img src="${esc(c.imgLarge || c.img)}" alt="${esc(c.name)}" onerror="${IMG_FALLBACK}">
         <div>
           <h3>${esc(c.name)}</h3>
           <div class="sub">${esc(c.setName)}</div>
@@ -193,7 +195,7 @@
   }
   function renderTray(newTmp) {
     $('#tray').innerHTML = pending.map((p) => `<div class="tray-item" data-tmp="${p.tmp}" style="${p.tmp === newTmp ? '' : 'animation:none'}">
-      <img src="${esc(p.img)}" alt="${esc(p.name)}"><button class="x" aria-label="Entfernen">×</button></div>`).join('');
+      <img src="${esc(p.img)}" alt="${esc(p.name)}" onerror="${IMG_FALLBACK}"><button class="x" aria-label="Entfernen">×</button></div>`).join('');
     const tr = $('#tray'); tr.scrollLeft = tr.scrollWidth;
   }
   $('#tray').addEventListener('click', (e) => {
@@ -246,7 +248,7 @@
     grid.innerHTML = '<div class="spinner"></div>';
     openSheet('sheet-version');
     try {
-      let list = await window.CardAPI.versions(p.name);
+      let list = await window.CardAPI.versions(p.name, p.lang || 'de');
       if (!list.length && known) list = known;
       if (versionTarget !== p) return;
       grid.innerHTML = list.map((o, i) => `<button class="tile ${o.cardId === p.cardId ? 'picked' : ''}" data-i="${i}">${tileHTML(o)}</button>`).join('')
@@ -314,7 +316,7 @@
       grid._list = res;
       grid.innerHTML = res.length
         ? res.map((c, i) => `<button class="tile" data-i="${i}">${tileHTML(c)}</button>`).join('')
-        : '<div class="note">Nichts gefunden. Versuch den englischen Namen (z. B. „Charizard" statt „Glurak").</div>';
+        : '<div class="note">Nichts gefunden. Prüfe die Schreibweise – deutsche und englische Namen gehen beide.</div>';
     } catch (err) {
       if (seq === searchSeq) grid.innerHTML = `<div class="note">Suche fehlgeschlagen – bist du online?<br><small>${esc(err.message)}</small></div>`;
     }
@@ -483,7 +485,8 @@
     S.setCurrency(b.dataset.cur); renderSettings(); renderPendingUI();
   });
   $('#btn-refresh').addEventListener('click', async (e) => {
-    const ids = [...new Set(S.state.cards.map((c) => c.cardId))];
+    const seen = new Set();
+    const ids = S.state.cards.filter((c) => !seen.has(c.cardId) && seen.add(c.cardId)).map((c) => ({ cardId: c.cardId, lang: c.lang || 'en' }));
     if (!ids.length) return toast('Noch keine Karten');
     const b = e.currentTarget; b.disabled = true; b.textContent = 'Aktualisiere …';
     try { S.updatePrices(await window.CardAPI.prices(ids)); toast('Preise aktualisiert'); }

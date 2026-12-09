@@ -12,13 +12,14 @@ Eigenständige Web-App zum **Scannen von Sammelkarten (Pokémon TCG)** – unabh
 6. **„N Karten speichern"** → Sammlung auswählen (Meine Karten, Bulk, Heilige Grale, … oder neue anlegen).
 7. Startseite: Gesamtwert, Sammlungen, Suche, Sortierung, Kartendetails mit Cardmarket-/TCGplayer-Preis.
 
-Nicht erkannt? „Manuell suchen" (z. B. `Glurak 4/102` → besser englisch: `Charizard 4/102`).
+Nicht erkannt? „Manuell suchen" (z. B. `Glurak 4/102` oder `Charizard 4/102`).
 
 ## Technik
 
 - Reines HTML/CSS/JS, kein Build, kein Server, kein Login.
 - Texterkennung: [Tesseract.js](https://github.com/naptha/tesseract.js) (wird beim ersten Scan vom CDN geladen, danach gecacht).
-- Kartendaten & Preise: [Pokémon TCG API](https://pokemontcg.io) (Cardmarket in €, TCGplayer in $ – umschaltbar in den Einstellungen).
+- Kartendaten & Preise: [TCGdex](https://tcgdex.dev) – kostenlos, ohne Schlüssel, deutsche und englische Karten (Cardmarket in €, TCGplayer in $ – umschaltbar in den Einstellungen).
+- Pokémon-Namen (deutsch/englisch) für die Erkennung: `data/names.json` aus dem MIT-lizenzierten Paket [pokemon](https://github.com/sindresorhus/pokemon).
 - Sammlung wird lokal im Browser gespeichert (Export/Import als JSON in den Einstellungen).
 - Installierbar als App (PWA) – „Zum Home-Bildschirm hinzufügen".
 

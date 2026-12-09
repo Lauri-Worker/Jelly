@@ -7,8 +7,7 @@
     corePath: CDN + 'tesseract.js-core@5.1.1',
     langPath: CDN + '@tesseract.js-data/eng/4.0.0_best_int',
   };
-  const SPECIES_URL = 'https://pokeapi.co/api/v2/pokemon-species?limit=2000';
-  const SPECIES_KEY = 'kartenschatz.species.v1';
+  const NAMES_URL = 'data/names.json'; // deutsche + englische Pokémon-Namen (liegt bei der App)
 
   /* ---------------- Kamera ---------------- */
   const Camera = {
@@ -98,29 +97,30 @@
     return Math.sqrt(Math.max(0, sum2 / n - mean * mean));
   }
   /* ---------------- Namensabgleich ---------------- */
-  let species = null; // [{ key: 'mrmime', query: 'mime' }]
+  let species = null; // [{ key: 'glurak', query: 'Glurak', lang: 'de' }]
   async function loadSpecies() {
-    if (species) return species;
+    if (species && species.length) return species;
     try {
-      const cached = JSON.parse(localStorage.getItem(SPECIES_KEY));
-      if (Array.isArray(cached) && cached.length > 500) return (species = build(cached));
-    } catch {}
-    try {
-      const r = await fetch(SPECIES_URL);
+      const r = await fetch(NAMES_URL);
       const j = await r.json();
-      const names = j.results.map((x) => x.name);
-      localStorage.setItem(SPECIES_KEY, JSON.stringify(names));
-      return (species = build(names));
+      const en = new Set(j.en);
+      const out = [];
+      const seen = new Set();
+      // deutsche Namen zuerst (gleich geschriebene wie „Pikachu" zählen als deutsch)
+      j.de.forEach((n) => add(out, seen, n, 'de'));
+      j.en.forEach((n) => add(out, seen, n, 'en'));
+      species = out;
     } catch (e) {
       console.warn('Pokémon-Namensliste nicht ladbar', e);
-      return (species = []);
+      species = [];
     }
+    return species;
   }
-  function build(names) {
-    return names.map((n) => ({
-      key: n.replace(/[^a-z]/g, ''),
-      query: n.split('-').sort((a, b) => b.length - a.length)[0],
-    }));
+  function add(out, seen, name, lang) {
+    const key = fold(name).replace(/[^a-z]/g, '');
+    if (key.length < 3 || seen.has(key)) return;
+    seen.add(key);
+    out.push({ key, query: name.replace(/[♀♂]/g, '').trim(), lang });
   }
   function lev(a, b, max) {
     if (Math.abs(a.length - b.length) > max) return max + 1;
@@ -137,7 +137,8 @@
     }
     return prev[b.length];
   }
-  const STOP = new Set(['basic', 'stage', 'evolves', 'from', 'pokemon', 'trainer', 'item', 'supporter', 'stadium', 'energy',
+  const STOP = new Set(['basis', 'phase', 'entwickelt', 'sich', 'aus', 'unterstutzer', 'stadion', 'energie', 'schwache',
+    'resistenz', 'ruckzug', 'fahigkeit', 'illustration', 'basic', 'stage', 'evolves', 'from', 'pokemon', 'trainer', 'item', 'supporter', 'stadium', 'energy',
     'vmax', 'vstar', 'tera', 'ability', 'weakness', 'resistance', 'retreat', 'illus', 'put', 'this', 'card', 'your', 'the', 'and']);
   const fold = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
@@ -167,7 +168,7 @@
         if (b && (!best || b.d < best.d || (b.d === best.d && b.key.length > best.key.length))) { best = b; bestLine = line; }
       }
     }
-    if (best) return { name: best.query, exact: true, line: bestLine.trim() };
+    if (best) return { name: best.query, lang: best.lang, exact: true, line: bestLine.trim() };
     // Fallback (Trainer-/Energiekarten oder ohne Namensliste): längstes Wort der ersten Zeile
     const words = wordsOf(lines[0] || '');
     const w = words.sort((a, b) => b.length - a.length)[0];
@@ -235,7 +236,7 @@
     const bottom = crop(card, 0, 0.87, 1, 0.12, 1000);
     enhance(bottom);
     const n = parseNumber(await ocr(bottom, '11'));
-    return { blank: false, name: m.name, exact: m.exact, number: n.number, total: n.total, ocrLine: line };
+    return { blank: false, name: m.name, lang: m.lang || 'de', exact: m.exact, number: n.number, total: n.total, ocrLine: line };
   }
 
   function parseNumber(text) {
@@ -265,7 +266,7 @@
       const m = species && species.length ? bestSpecies(wordsOf(l.text || '')) : null;
       if (!m) continue;
       const b = l.bbox;
-      cands.push({ name: m.query, d: m.d, line: (l.text || '').trim(), x: b.x0, y: b.y0, cx: (b.x0 + b.x1) / 2, cy: (b.y0 + b.y1) / 2, h: b.y1 - b.y0 });
+      cands.push({ name: m.query, lang: m.lang, d: m.d, line: (l.text || '').trim(), x: b.x0, y: b.y0, cx: (b.x0 + b.x1) / 2, cy: (b.y0 + b.y1) / 2, h: b.y1 - b.y0 });
     }
     if (!cands.length) return [];
     // Kartennamen sind groß gedruckt – kleine Treffer (z. B. „Entwickelt sich aus …", Attackentext) verwerfen
@@ -298,7 +299,7 @@
           n = parseNumber(await ocr(strip, '11'));
         }
       } catch {}
-      out.push({ blank: false, name: c.name, exact: true, number: n.number, total: n.total, ocrLine: c.line });
+      out.push({ blank: false, name: c.name, lang: c.lang, exact: true, number: n.number, total: n.total, ocrLine: c.line });
     }
     return out;
   }
