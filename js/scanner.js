@@ -145,12 +145,13 @@
   function wordsOf(line) {
     return fold(line).replace(/[^a-z' .-]/g, ' ').split(/\s+/).map((w) => w.replace(/[^a-z]/g, '')).filter((w) => w.length >= 3 && !STOP.has(w));
   }
-  function bestSpecies(words) {
+  function bestSpecies(words, strict = false) {
     const cands = words.slice();
     for (let i = 0; i < words.length - 1; i++) cands.push(words[i] + words[i + 1]);
     let best = null;
     for (const w of cands) {
-      const max = w.length <= 4 ? 0 : w.length <= 7 ? 1 : 2;
+      // strict: für verrauschten Text ganzer Seiten – weniger Toleranz, sonst entstehen Zufallstreffer
+      const max = strict ? (w.length <= 6 ? 0 : 1) : w.length <= 4 ? 0 : w.length <= 7 ? 1 : 2;
       for (const s of species) {
         const d = lev(w, s.key, max);
         if (d <= max && (!best || d < best.d || (d === best.d && s.key.length > best.key.length))) best = { ...s, d };
@@ -226,83 +227,194 @@
    * Liest Name und Sammlernummer einer Karte (Canvas im Format 63:88).
    * Rückgabe: null (leer / nichts erkannt) oder { name, exact, number, total, ocrLine }
    */
-  async function readCard(card) {
-    const nameStrip = crop(card, 0.03, 0.025, 0.72, 0.095, 900);
+  async function readCard(card, withNumber = true) {
+    // ganze Breite: links der Name, rechts die KP (hilft, die richtige Version zu finden)
+    const nameStrip = crop(card, 0.03, 0.025, 0.94, 0.095, 1200);
     const detail = enhance(nameStrip);
     if (detail < 14) return { blank: true };
-    const line = await ocr(nameStrip, '7');
-    const m = matchName(line);
+    let line = await ocr(nameStrip, '7');
+    let m = matchName(line);
+    let hp = parseHp(line);
+    if (!m || !hp) {
+      // zweiter Versuch: oberen Kartenbereich als verstreuten Text lesen
+      const top = crop(card, 0, 0, 1, 0.16, 1400);
+      enhance(top);
+      const t = await ocr(top, '11');
+      if (!m || !m.exact) {
+        // aus verrauschtem Text nur echte Pokémon-Namen übernehmen, keine geratenen Wörter
+        const m2 = matchName(t);
+        if (m2 && m2.exact) { m = m2; line = m2.line || line; }
+      }
+      if (!hp) hp = parseHp(t);
+    }
     if (!m) return { blank: false, ocrLine: line };
-    const bottom = crop(card, 0, 0.87, 1, 0.12, 1000);
-    enhance(bottom);
-    const n = parseNumber(await ocr(bottom, '11'));
-    return { blank: false, name: m.name, lang: m.lang || 'de', exact: m.exact, number: n.number, total: n.total, ocrLine: line };
-  }
-
-  function parseNumber(text) {
-    const num = text.replace(/[Oo]/g, '0').replace(/[Il|]/g, '1').match(/(\d{1,3})\s*\/\s*(\d{2,3})/);
-    return num ? { number: String(parseInt(num[1], 10)), total: parseInt(num[2], 10) } : { number: null, total: null };
+    const n = withNumber ? await readNumber(card) : { number: null, total: null };
+    return { blank: false, name: m.name, lang: m.lang || 'de', exact: m.exact, hp, number: n.number, total: n.total, ocrLine: line };
   }
 
   /**
-   * Liest eine ganze Binderseite. Statt die Seite starr in 3×3 Felder zu schneiden,
-   * wird der gesamte Text gelesen und jeder gefundene Pokémon-Name als eine Karte
-   * gezählt – so ist egal, wie schief oder groß die Seite im Rahmen sitzt.
-   * Rückgabe: Liste von { name, exact, number, total, ocrLine } (Lesereihenfolge).
+   * Sammlernummer („58/156"): winzig gedruckt, neuere Karten unten links, ältere unten rechts.
+   * Mehrere Ausschnitte nacheinander probieren, bis einer eine Nummer liefert.
+   */
+  async function readNumber(card, maxTries = 99) {
+    const tries = [
+      [0, 0.9, 0.45, 0.08, 1600, '6'],
+      [0, 0.885, 0.5, 0.1, 1600, '6'],
+      [0.55, 0.9, 0.45, 0.08, 1600, '6'],
+      [0.5, 0.885, 0.5, 0.1, 1600, '6'],
+      [0, 0.885, 0.5, 0.1, 1600, '6', true],
+      [0, 0.84, 1, 0.16, 1800, '11'],
+    ];
+    for (const [x, y, w, h, W, psm, bin] of tries.slice(0, maxTries)) {
+      const k = crop(card, x, y, w, h, W);
+      enhance(k);
+      if (bin) binarize(k);
+      const n = parseNumber(await ocr(k, psm));
+      if (n.number) return n;
+    }
+    return { number: null, total: null };
+  }
+
+  function binarize(c) {
+    const g = c.getContext('2d', { willReadFrequently: true });
+    const img = g.getImageData(0, 0, c.width, c.height);
+    const d = img.data;
+    let sum = 0;
+    for (let i = 0; i < d.length; i += 4) sum += d[i];
+    const t = sum / (d.length / 4);
+    for (let i = 0; i < d.length; i += 4) d[i] = d[i + 1] = d[i + 2] = d[i] > t ? 255 : 0;
+    g.putImageData(img, 0, 0);
+  }
+
+  const DIGIT = { O: '0', o: '0', D: '0', Q: '0', I: '1', l: '1', '|': '1', '!': '1', i: '1', S: '5', s: '5', B: '8', Z: '2', z: '2', G: '6', E: '6', b: '6', T: '7' };
+  function parseNumber(text) {
+    const m = String(text).match(/([0-9ODQIl|!iSsBZzGEbT]{1,3})\s*[\/7]\s*([0-9ODQIl|!iSsBZzGEbT]{2,3})(?![0-9])/g);
+    if (m) {
+      for (const tok of m) {
+        const t = tok.match(/([0-9ODQIl|!iSsBZzGEbT]{1,3})\s*[\/7]\s*([0-9ODQIl|!iSsBZzGEbT]{2,3})/);
+        const a = t[1].replace(/./g, (ch) => DIGIT[ch] || ch), b = t[2].replace(/./g, (ch) => DIGIT[ch] || ch);
+        if (!/^\d+$/.test(a) || !/^\d+$/.test(b)) continue;
+        const na = parseInt(a, 10), nb = parseInt(b, 10);
+        if (nb < 10 || na < 1) continue;
+        // echte Ziffern bevorzugen: ein „/" muss es sein, außer beide Teile sind eindeutig Ziffern
+        if (!tok.includes('/') && !/\d{1,3}\s*7\s*\d{2,3}/.test(tok)) continue;
+        return { number: String(na), total: nb };
+      }
+    }
+    return { number: null, total: null };
+  }
+
+  /** KP/HP aus der Namenszeile („Giratina KP 160"). */
+  function parseHp(text) {
+    const t = String(text).replace(/[Oo](?=\d)|(?<=\d)[Oo]/g, '0');
+    let m = t.match(/(?:K\s?P|H\s?P)\s*[:.]?\s*(\d{2,3})/i) || t.match(/(\d{2,3})\s*(?:K\s?P|H\s?P)\b/i);
+    let v = m ? parseInt(m[1], 10) : null;
+    if (!v) {
+      // freistehende Zahl; „1600" = „160" + KP-Symbol, das als 0 gelesen wurde
+      const all = (t.match(/(?<!\d)\d{2,4}(?!\d)/g) || []).map((x) => (x.length === 4 ? Number(x.slice(0, 3)) : Number(x)))
+        .filter((x) => x >= 30 && x <= 400 && x % 10 === 0);
+      v = all.length ? all[all.length - 1] : null;
+    }
+    return v && v >= 30 && v <= 400 ? v : null;
+  }
+
+  /** 3×3-Zellen einer Binderseite, mit etwas Rand (Karten sitzen nie exakt im Raster). */
+  function cells(src, pad = 0.06) {
+    const out = [];
+    const cw = src.width / 3, ch = src.height / 3;
+    for (let r = 0; r < 3; r++) for (let col = 0; col < 3; col++) {
+      const x0 = Math.max(0, cw * (col - pad)), y0 = Math.max(0, ch * (r - pad));
+      const x1 = Math.min(src.width, cw * (col + 1 + pad)), y1 = Math.min(src.height, ch * (r + 1 + pad));
+      const c = document.createElement('canvas');
+      c.width = Math.round(x1 - x0); c.height = Math.round(y1 - y0);
+      c.getContext('2d').drawImage(src, x0, y0, x1 - x0, y1 - y0, 0, 0, c.width, c.height);
+      out.push(c);
+    }
+    return out;
+  }
+
+  /** Eine Karte in einer Binder-Zelle: oberes Drittel als verstreuten Text lesen (Lage egal). */
+  async function readCell(cell) {
+    // a) wie beim Einzelscan: Zelle ohne Rand als Karte behandeln
+    const inner = document.createElement('canvas');
+    const px = cell.width * 0.05, py = cell.height * 0.05;
+    inner.width = Math.round(cell.width - 2 * px); inner.height = Math.round(cell.height - 2 * py);
+    inner.getContext('2d').drawImage(cell, px, py, inner.width, inner.height, 0, 0, inner.width, inner.height);
+    const r = await readCard(inner, false);
+    if (r && r.name && r.exact) return { name: r.name, lang: r.lang, hp: r.hp, line: r.ocrLine };
+    // b) Karte sitzt verschoben: obere Hälfte der Zelle als verstreuten Text lesen, in zwei Größen
+    //    (Tesseract reagiert empfindlich auf den Ausschnitt – zwei Varianten fangen das meist ab)
+    for (const [W, psm] of [[1000, '11'], [1600, '11'], [1600, '12']]) {
+      const k = crop(cell, 0, 0, 1, 0.55, W);
+      if (enhance(k) < 14) return null;
+      const t = await ocr(k, psm);
+      const m = matchName(t);
+      if (m && m.exact) return { name: m.name, lang: m.lang, hp: parseHp(m.line) || parseHp(t), line: m.line || t };
+    }
+    return null;
+  }
+
+  /**
+   * Liest eine Binderseite (3×3). Zuerst wird die ganze Seite auf einmal gelesen (schnell,
+   * klappt bei klaren Fotos); jede Zelle ohne Treffer wird danach einzeln genauer gelesen.
+   * Rückgabe: Liste von { name, lang, hp, number, total, ocrLine } in Lesereihenfolge.
    */
   async function readPage(page, onStep) {
-    const scale = Math.min(2.2, Math.max(1, 2200 / page.width));
+    const step = (t) => onStep && onStep(t);
+    const found = new Array(9).fill(null);
+
+    // 1) ganze Seite
+    step('Seite wird gelesen …');
+    const scale = Math.min(2.2, Math.max(0.5, 2400 / page.width));
     const big = document.createElement('canvas');
     big.width = Math.round(page.width * scale); big.height = Math.round(page.height * scale);
     const g = big.getContext('2d', { willReadFrequently: true });
     g.imageSmoothingQuality = 'high';
     g.drawImage(page, 0, 0, big.width, big.height);
     enhance(big);
-    const data = await ocrData(big, '11');
-
-    // Kandidaten: Zeilen, die einen Pokémon-Namen enthalten
-    let cands = [];
-    for (const l of linesOf(data)) {
-      const m = species && species.length ? bestSpecies(wordsOf(l.text || '')) : null;
+    const lines = linesOf(await ocrData(big, '11'));
+    const cands = [];
+    for (const l of lines) {
+      const m = species && species.length ? bestSpecies(wordsOf(l.text || ''), true) : null;
       if (!m) continue;
       const b = l.bbox;
-      cands.push({ name: m.query, lang: m.lang, d: m.d, line: (l.text || '').trim(), x: b.x0, y: b.y0, cx: (b.x0 + b.x1) / 2, cy: (b.y0 + b.y1) / 2, h: b.y1 - b.y0 });
+      let hp = parseHp(l.text || '');
+      if (!hp) {
+        const right = lines.filter((o) => o !== l && o.bbox.x0 > b.x1 && o.bbox.x0 - b.x1 < (b.x1 - b.x0) * 3
+          && Math.abs((o.bbox.y0 + o.bbox.y1) / 2 - (b.y0 + b.y1) / 2) < (b.y1 - b.y0));
+        for (const o of right) { hp = parseHp(o.text || ''); if (hp) break; }
+      }
+      cands.push({ name: m.query, lang: m.lang, hp, d: m.d, line: (l.text || '').trim(), cx: (b.x0 + b.x1) / 2 / scale, cy: (b.y0 + b.y1) / 2 / scale, h: b.y1 - b.y0 });
     }
-    if (!cands.length) return [];
-    // Kartennamen sind groß gedruckt – kleine Treffer (z. B. „Entwickelt sich aus …", Attackentext) verwerfen
-    const maxH = Math.max(...cands.map((c) => c.h));
-    cands = cands.filter((c) => c.h >= maxH * 0.55);
-    // Treffer, die zu nah beieinander liegen, gehören zur selben Karte
-    const cardW = big.width / 3.4, cardH = big.height / 3.4;
-    cands.sort((a, b) => b.h - a.h || a.d - b.d);
-    const picked = [];
-    for (const c of cands) {
-      if (picked.some((p) => Math.abs(p.cx - c.cx) < cardW * 0.6 && Math.abs(p.cy - c.cy) < cardH * 0.6)) continue;
-      picked.push(c);
-    }
-    // Lesereihenfolge: Reihe für Reihe
-    const rowH = big.height / 3;
-    picked.sort((a, b) => Math.floor(a.cy / rowH) - Math.floor(b.cy / rowH) || a.cx - b.cx);
+    // Kartennamen sind groß gedruckt – kleine Treffer (Attackentext, „Entwickelt sich aus …") verwerfen
+    const maxH = cands.length ? Math.max(...cands.map((c) => c.h)) : 0;
+    cands.filter((c) => c.h >= maxH * 0.5).sort((a, b) => b.h - a.h || a.d - b.d).forEach((c) => {
+      const col = Math.min(2, Math.floor(c.cx / (page.width / 3)));
+      // der Name steht oben auf der Karte: zur Zelle gehört, wessen Oberkante darüber liegt
+      const row = Math.min(2, Math.floor((c.cy + page.height / 3 * 0.1) / (page.height / 3)));
+      const i = row * 3 + col;
+      if (!found[i]) found[i] = c;
+    });
 
-    // Sammlernummer unten links/rechts auf der Karte versuchen (klappt nur bei scharfen Fotos)
+    // 2) leere Zellen einzeln genauer lesen
+    const cs = cells(page);
+    for (let i = 0; i < 9; i++) {
+      if (found[i]) continue;
+      step(`Karte ${i + 1}/9 wird gelesen …`);
+      found[i] = await readCell(cs[i]).catch(() => null);
+    }
+
+    // 3) Sammlernummer je gefundener Karte (nur schnelle Versuche)
     const out = [];
-    for (let i = 0; i < picked.length; i++) {
-      const c = picked[i];
-      if (onStep) onStep(i + 1, picked.length);
-      let n = { number: null, total: null };
-      try {
-        const x0 = Math.max(0, c.x - cardW * 0.12), y0 = Math.min(big.height - 1, c.y + cardH * 0.80);
-        const w = Math.min(big.width - x0, cardW * 1.15), h = Math.min(big.height - y0, cardH * 0.25);
-        if (w > 20 && h > 10) {
-          const strip = crop(big, x0 / big.width, y0 / big.height, w / big.width, h / big.height, 1400);
-          enhance(strip);
-          n = parseNumber(await ocr(strip, '11'));
-        }
-      } catch {}
-      out.push({ blank: false, name: c.name, lang: c.lang, exact: true, number: n.number, total: n.total, ocrLine: c.line });
+    for (let i = 0; i < 9; i++) {
+      const c = found[i];
+      if (!c) continue;
+      step(`Nummer ${out.length + 1} wird gelesen …`);
+      const n = await readNumber(cs[i], 2).catch(() => ({ number: null, total: null }));
+      out.push({ blank: false, name: c.name, lang: c.lang, hp: c.hp, exact: true, number: n.number, total: n.total, ocrLine: c.line, cell: i });
     }
     return out;
   }
 
-  window.Scanner = { Camera, init, readCard, readPage, matchName, loadSpecies };
+  window.Scanner = { Camera, init, readCard, readPage, matchName, loadSpecies, parseNumber, parseHp, _dev: { crop, enhance, binarize, ocr, ocrData, linesOf, bestSpecies, wordsOf, readCell, cells } };
 })();

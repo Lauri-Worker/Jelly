@@ -28,7 +28,8 @@
   function tileHTML(c, extra = '') {
     return `<div class="img">${c.img ? `<img src="${esc(c.img)}" alt="" loading="lazy" onerror="${IMG_FALLBACK}">` : ''}${extra}</div>
       <div class="name">${esc(c.name)}</div>
-      <div class="meta">${esc(c.setName)}${c.number ? ' · ' + esc(c.number) : ''}</div>
+      <div class="meta">${esc(c.setName) || '&nbsp;'}</div>
+      <div class="meta num">${c.number ? 'Nr. ' + esc(c.number) + (c.setTotal ? '/' + esc(c.setTotal) : '') : '&nbsp;'}</div>
       <div class="price">${fmt(priceOf(c))}</div>`;
   }
 
@@ -237,31 +238,93 @@
   $('#review-btn').addEventListener('click', openReview);
   $('#search-review').addEventListener('click', () => { closeSheet('sheet-search'); openReview(); });
 
-  let versionTarget = null;
+  /* ---------- Version wählen: alle Drucke & Varianten, Details werden beim Scrollen nachgeladen ---------- */
+  let versionTarget = null, vList = [], vLang = 'de', vObserver = null;
+  const vDetails = new Map();
+  const numOf = (x) => parseInt(String(x).replace(/\D/g, ''), 10);
+
   $('#review-grid').addEventListener('click', async (e) => {
     const t = e.target.closest('.tile'); if (!t) return;
     const p = pending.find((x) => x.tmp === t.dataset.tmp); if (!p) return;
     versionTarget = p;
-    $('#version-title').textContent = p.name;
+    vLang = p.lang || 'de';
+    $('#version-title').textContent = window.CardAPI.baseName(p.name);
+    $('#version-filter').value = '';
     const grid = $('#version-grid');
-    const known = p._options && p._options.filter((o) => o.name === p.name);
     grid.innerHTML = '<div class="spinner"></div>';
     openSheet('sheet-version');
     try {
-      let list = await window.CardAPI.versions(p.name, p.lang || 'de');
-      if (!list.length && known) list = known;
+      let list = await window.CardAPI.variants(p.name, vLang);
       if (versionTarget !== p) return;
-      grid.innerHTML = list.map((o, i) => `<button class="tile ${o.cardId === p.cardId ? 'picked' : ''}" data-i="${i}">${tileHTML(o)}</button>`).join('')
-        || '<div class="note">Keine weiteren Versionen gefunden.</div>';
-      grid._list = list;
+      // Varianten aus der Erkennung (z. B. andere Sprache) ergänzen, falls sie fehlen
+      (p._options || []).forEach((o) => {
+        vDetails.set(o.cardId, o);
+        if (!list.some((r) => r.id === o.cardId)) list.push({ id: o.cardId, localId: o.number, name: o.name, image: '', _img: o.img });
+      });
+      vList = list;
+      renderVersions();
     } catch {
-      grid.innerHTML = '<div class="note">Versionen konnten nicht geladen werden.</div>';
+      grid.innerHTML = '<div class="note">Versionen konnten nicht geladen werden – bist du online?</div>';
     }
   });
-  $('#version-grid').addEventListener('click', (e) => {
+
+  function versionMatches(r, f) {
+    if (!f) return true;
+    if (/^\d+$/.test(f)) return numOf(r.localId) === parseInt(f, 10);
+    const d = vDetails.get(r.id);
+    const hay = (r.name + ' ' + r.localId + ' ' + (d ? d.setName + ' ' + d.rarity : '')).toLowerCase();
+    return f.toLowerCase().split(/\s+/).every((w) => hay.includes(w));
+  }
+  function versionTile(r) {
+    const d = vDetails.get(r.id);
+    const img = r.image ? r.image + '/low.webp' : (r._img || (d && d.img) || '');
+    return `<button class="tile ${versionTarget && r.id === versionTarget.cardId ? 'picked' : ''}" data-id="${esc(r.id)}">
+      <div class="img">${img ? `<img src="${esc(img)}" alt="" loading="lazy" onerror="${IMG_FALLBACK}">` : ''}</div>
+      <div class="name">${esc(r.name)}</div>
+      <div class="meta">${d ? esc(d.setName) : '&nbsp;'}</div>
+      <div class="meta num">Nr. ${esc(r.localId)}${d && d.setTotal ? '/' + esc(d.setTotal) : ''}</div>
+      <div class="price">${d ? fmt(priceOf(d)) : '…'}</div></button>`;
+  }
+  function renderVersions() {
+    const f = $('#version-filter').value.trim();
+    const items = vList.filter((r) => versionMatches(r, f));
+    const grid = $('#version-grid');
+    $('#version-hint').textContent = f
+      ? `${items.length} von ${vList.length} Versionen`
+      : `${vList.length} Versionen · Tipp: Nummer unten links auf der Karte eingeben (z. B. 58)`;
+    grid.innerHTML = items.length ? items.map(versionTile).join('')
+      : `<div class="note">${f ? 'Keine Version passt zu „' + esc(f) + '".' : 'Keine Versionen gefunden.'}<br>Oder über die Suche: Name + Nummer, z. B. „${esc(window.CardAPI.baseName(versionTarget ? versionTarget.name : ''))} 58".</div>`;
+    if (vObserver) vObserver.disconnect();
+    vObserver = new IntersectionObserver((entries) => {
+      entries.forEach((en) => {
+        if (!en.isIntersecting) return;
+        vObserver.unobserve(en.target);
+        const id = en.target.dataset.id;
+        if (vDetails.has(id)) return;
+        window.CardAPI.card(vLang, id).then((d) => {
+          if (!d) return;
+          vDetails.set(id, d);
+          const el = grid.querySelector(`.tile[data-id="${CSS.escape(id)}"]`);
+          if (el) el.outerHTML = versionTile(vList.find((r) => r.id === id));
+        }).catch(() => {});
+      });
+    }, { root: grid, rootMargin: '300px' });
+    grid.querySelectorAll('.tile').forEach((el) => { if (!vDetails.has(el.dataset.id)) vObserver.observe(el); });
+  }
+  $('#version-filter').addEventListener('input', renderVersions);
+  $('#version-form').addEventListener('submit', (e) => { e.preventDefault(); $('#version-filter').blur(); });
+
+  $('#version-grid').addEventListener('click', async (e) => {
     const t = e.target.closest('.tile'); if (!t || !versionTarget) return;
-    const o = $('#version-grid')._list[+t.dataset.i];
-    Object.assign(versionTarget, o);
+    const id = t.dataset.id;
+    let d = vDetails.get(id);
+    if (!d) {
+      t.style.opacity = '.5';
+      d = await window.CardAPI.card(vLang, id).catch(() => null);
+      t.style.opacity = '';
+      if (!d) return toast('Karte konnte nicht geladen werden');
+    }
+    Object.assign(versionTarget, d);
     closeSheet('sheet-version'); renderReview(); renderTray(); renderPendingUI();
   });
   $('#version-remove').addEventListener('click', () => {
@@ -352,7 +415,8 @@
     try {
       await Cam.start($('#video'));
     } catch (err) {
-      status(err.name === 'NotAllowedError' ? 'Kein Kamerazugriff erlaubt – du kannst Karten manuell suchen.' : 'Kamera nicht verfügbar: ' + err.message);
+      status(err.name === 'NotAllowedError' ? 'Kein Kamerazugriff erlaubt – du kannst Karten manuell suchen oder im Binder-Modus Fotos wählen.' : 'Kamera nicht verfügbar: ' + err.message);
+      window.Scanner.init().then(() => { ocrReady = true; }).catch(() => {});
       return;
     }
     if (!scanning) { Cam.stop(); return; }
@@ -372,7 +436,7 @@
     loop();
   }
   function hintIdle() {
-    status(mode === 'single' ? 'Halte eine Karte in den Rahmen' : 'Binderseite (3×3) einpassen und Auslöser drücken');
+    status(mode === 'single' ? 'Halte eine Karte in den Rahmen' : 'Auslöser drücken und die ganze Binderseite (3×3) fotografieren – oder ein Foto wählen');
   }
   function closeScanner() {
     scanning = false;
@@ -397,34 +461,75 @@
     }, 450);
   }
 
+  /** Binderseite aus einem (Kamera-)Foto lesen. */
+  async function scanBinder(page) {
+    if (busy) return;
+    const frame = $('#frame');
+    busy = true;
+    frame.classList.add('busy');
+    try {
+      status('Binderseite wird gelesen …');
+      const reads = await window.Scanner.readPage(page, (t) => status('Binderseite: ' + t));
+      let found = 0;
+      for (let i = 0; i < reads.length; i++) {
+        status(`${reads.length} Karten gefunden · Preise ${i + 1}/${reads.length} …`);
+        const hit = await window.CardAPI.identify(reads[i]).catch(() => null);
+        if (hit && hit.best) { addPending({ ...hit.best, _options: hit.options }); found++; }
+      }
+      const filled = reads.length;
+      status(found
+        ? `${plural(found, 'Karte', 'Karten')} erkannt${filled > found ? ` · ${filled - found} nicht gefunden` : ''} · fehlt eine? Einzeln scannen`
+        : 'Keine Karte erkannt – Seite formatfüllend, scharf und ohne Spiegelung fotografieren');
+    } catch (err) {
+      console.warn(err);
+      status('Fehler: ' + err.message);
+    } finally {
+      busy = false;
+      frame.classList.remove('busy');
+    }
+  }
+
+  /** Foto-Datei → Canvas (lange Seite max. 4000 px, Ausrichtung wie im Foto). */
+  function loadPhoto(file) {
+    return new Promise((res, rej) => {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        const k = Math.min(1, 4000 / Math.max(img.naturalWidth, img.naturalHeight));
+        const c = document.createElement('canvas');
+        c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        res(c);
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('Foto konnte nicht geöffnet werden')); };
+      img.src = url;
+    });
+  }
+  $('#binder-photo').addEventListener('change', async (e) => {
+    const f = e.target.files[0];
+    e.target.value = '';
+    if (!f) return;
+    paused = true;
+    try { await scanBinder(await loadPhoto(f)); }
+    catch (err) { status('Fehler: ' + err.message); }
+    paused = false;
+  });
+
   async function scanOnce(manual) {
     if (busy) return;
     const frame = $('#frame');
-    const shot = Cam.grab(frame, mode === 'binder' ? 3600 : 1400);
+    const shot = Cam.grab(frame, 1400);
     if (!shot) return;
     busy = true;
     frame.classList.add('busy');
     try {
-      if (mode === 'binder') {
-        status('Binderseite wird gelesen …');
-        const reads = await window.Scanner.readPage(shot, (i, n) => status(`${n} Karten gefunden · suche ${i}/${n} …`));
-        let found = 0;
-        for (let i = 0; i < reads.length; i++) {
-          status(`${reads.length} Karten gefunden · Preise ${i + 1}/${reads.length} …`);
-          const hit = await window.CardAPI.identify(reads[i]).catch(() => null);
-          if (hit && hit.best) { addPending({ ...hit.best, _options: hit.options }); found++; }
-        }
-        const filled = reads.length;
-        status(found
-          ? `${plural(found, 'Karte', 'Karten')} erkannt${filled > found ? ` · ${filled - found} nicht gefunden` : ''} · fehlt eine? Einzeln scannen`
-          : 'Keine Karte erkannt – Seite ganz in den Rahmen, gerade halten, ohne Spiegelung');
-        setTimeout(() => scanning && !busy && hintIdle(), 2500);
-      } else {
+      {
         const r = await window.Scanner.readCard(shot);
         if (r.blank) { sawChange = true; if (!manual) hintIdle(); }
         if (r.ocrLine) lastOcr = r.ocrLine;
-        if (!r.blank && r.name && (r.exact || r.number)) {
-          status(`Suche „${r.ocrLine.slice(0, 28)}" …`);
+        if (!r.blank && r.name && (r.exact || (r.number && r.total && r.name.length >= 5))) {
+          status(`Suche „${String(r.ocrLine).split('\n')[0].trim().slice(0, 28)}" …`);
           const hit = await window.CardAPI.identify(r);
           if (hit && hit.best) {
             const isSame = hit.best.cardId === lastId;
@@ -452,8 +557,14 @@
   $('#dock-scan').addEventListener('click', openScanner);
   $('#scan-close').addEventListener('click', closeScanner);
   $('#shutter').addEventListener('click', async () => {
-    if (!scanning || !window.Scanner || !Cam.stream) return;
+    if (!scanning || !window.Scanner) return;
     if (!ocrReady) return toast('Texterkennung lädt noch – einen Moment');
+    if (mode === 'binder') {
+      // Binder: echtes Foto mit der Kamera-App (viel schärfer als das Live-Bild) oder aus der Mediathek
+      if (busy) return toast('Moment – wird noch gelesen');
+      return $('#binder-photo').click();
+    }
+    if (!Cam.stream) return;
     const wait = () => new Promise((r) => setTimeout(r, 80));
     while (busy) await wait();
     scanOnce(true);

@@ -108,6 +108,7 @@
         <button class="review-btn" id="review-btn" disabled>Prüfen</button>
       </div>
       <button class="link-btn" id="scan-manual">Karte nicht erkannt? Manuell suchen</button>
+      <input type="file" id="binder-photo" accept="image/*" hidden>
     </footer>
   </section>
 
@@ -146,15 +147,17 @@
   </section>
 
   <!-- Version wählen -->
-  <section class="sheet" id="sheet-version" hidden>
-    <div class="grabber"></div>
+  <section class="sheet full" id="sheet-version" hidden>
     <header class="sheet-head">
-      <div>
-        <h3 id="version-title">Version wählen</h3>
-        <small>Andere Drucke dieser Karte</small>
-      </div>
-      <button class="text-btn danger" id="version-remove">Entfernen</button>
+      <button class="text-btn" data-close>Zurück</button>
+      <h3 id="version-title">Version wählen</h3>
+      <button class="text-btn danger end" id="version-remove">Entfernen</button>
     </header>
+    <form class="search big" id="version-form">
+      <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input id="version-filter" type="search" placeholder="Nummer (z. B. 58) oder Name/Set" autocomplete="off" enterkeyhint="search">
+    </form>
+    <p class="hint" id="version-hint">Tipp: Die Nummer steht unten links auf der Karte (z. B. 58/156).</p>
     <div class="grid small" id="version-grid"></div>
   </section>
 

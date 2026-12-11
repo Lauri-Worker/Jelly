@@ -56,6 +56,7 @@
       name,
       number: c.localId || '',
       rarity: c.rarity || '',
+      hp: typeof c.hp === 'number' ? c.hp : parseInt(c.hp, 10) || null,
       setName: c.set ? c.set.name : '',
       setTotal: c.set && c.set.cardCount ? c.set.cardCount.official || null : null,
       img: img ? img + '/low.webp' : '',
@@ -148,30 +149,39 @@
     return res;
   }
 
-  /** Treffer für eine Scan-Erkennung: { name, lang, number, total, ocrLine } */
-  async function identify({ name, lang = 'de', number, total, ocrLine }) {
+  /** Treffer für eine Scan-Erkennung: { name, lang, number, total, hp, ocrLine } */
+  async function identify({ name, lang = 'de', number, total, hp, ocrLine }) {
     name = clean(name);
     if (!name) return null;
     const langs = lang === 'en' ? ['en', 'de'] : [lang, 'en'];
     for (const l of langs) {
-      let rs = await list(l, { name });
+      const rs = await list(l, { name });
       if (!rs.length) continue;
       // bevorzugt den Namen, der der erkannten Zeile am nächsten ist (z. B. „Wolly V" statt „Wolly")
       const line = ' ' + String(ocrLine || name).toLowerCase().replace(/[^a-z0-9äöüß ]/g, ' ') + ' ';
       const score = (r) => {
-        let s = 0;
+        let sc = 0;
         r.name.toLowerCase().replace(/[^a-z0-9äöüß ]/g, ' ').split(/\s+/).filter(Boolean)
-          .forEach((t) => { s += line.includes(' ' + t + ' ') ? t.length : -2; });
-        return s;
+          .forEach((t) => { sc += line.includes(' ' + t + ' ') ? t.length : -2; });
+        return sc;
       };
-      let pool = rs;
+      let pool = rs, byNumber = false;
       if (number) {
         const byNum = rs.filter((r) => sameNum(r.localId, number));
-        if (byNum.length) pool = byNum;
+        if (byNum.length) { pool = byNum; byNumber = true; }
+      }
+      // ohne Nummer: KP-Filter der Datenbank versuchen (schränkt z. B. 40 Giratina auf wenige ein)
+      if (!byNumber && hp) {
+        const withHp = await list(l, { name, hp: 'eq:' + hp }).catch(() => []);
+        if (withHp.length && withHp.length < rs.length) pool = withHp;
       }
       pool = pool.slice().sort((a, b) => score(b) - score(a) || newestFirst(a, b));
-      let cards = await details(l, pool, number ? 12 : 6);
+      let cards = await details(l, pool, byNumber ? 12 : hp ? 24 : 6);
       if (!cards.length) continue;
+      if (hp) {
+        const f = cards.filter((c) => c.hp === hp);
+        if (f.length) cards = f.concat(cards.filter((c) => !f.includes(c)));
+      }
       if (total) {
         const f = cards.filter((c) => c.setTotal === total);
         if (f.length) cards = f.concat(cards.filter((c) => !f.includes(c)));
@@ -181,10 +191,22 @@
     return null;
   }
 
-  /** Alle Drucke mit genau diesem Namen (für „Version wählen"). */
-  async function versions(name, lang = 'de') {
-    const rs = (await list(lang, { name: 'eq:' + name }).catch(() => [])).sort(newestFirst);
-    return details(lang, rs, 36);
+  /** Grundname ohne Zusätze: „Giratina ◇" / „Wolly V" / „Glurak-ex" → „Giratina" / „Wolly" / „Glurak" */
+  function baseName(name) {
+    let n = clean(name).replace(/[◇☆★δ]/g, ' ').trim();
+    let prev;
+    do {
+      prev = n;
+      n = n.replace(/[\s-]+(V|VMAX|VSTAR|V-UNION|ex|EX|GX|BREAK|LV\.?\s?X|Prism(a)?[- ]?Stern?|Star|Prime|LEGEND)$/i, '').trim();
+    } while (n !== prev);
+    return n || clean(name);
+  }
+
+  /** Alle Drucke und Varianten eines Pokémon (nur Kurzdaten, sofort; Details mit card()). */
+  async function variants(name, lang = 'de') {
+    const base = baseName(name);
+    const rs = await list(lang, { name: base }).catch(() => []);
+    return rs.slice().sort(newestFirst);
   }
 
   /** Aktuelle Preise für gespeicherte Karten: [{cardId, lang}] → { id: {usd, eur} } */
@@ -198,5 +220,5 @@
     return out;
   }
 
-  window.CardAPI = { search, identify, versions, prices };
+  window.CardAPI = { search, identify, variants, card, baseName, prices };
 })();
