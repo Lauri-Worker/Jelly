@@ -57,7 +57,7 @@
     },
     removeCard(uidv) { state.cards = state.cards.filter((c) => c.uid !== uidv); save(); },
     updatePrices(byId) {
-      state.cards.forEach((c) => { const p = byId[c.cardId]; if (p) { c.usd = p.usd; c.eur = p.eur; } });
+      state.cards.forEach((c) => { const p = byId[c.cardId]; if (p) { c.usd = p.usd; c.eur = p.eur; c.eurInfo = p.eurInfo || null; } });
       save();
     },
 

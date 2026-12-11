@@ -1,5 +1,5 @@
 /* Kartenschatz – Offline-Cache für die App-Hülle */
-const CACHE = 'kartenschatz-v4';
+const CACHE = 'kartenschatz-v5';
 const SHELL = ['./', 'index.html', 'css/style.css', 'js/store.js', 'js/api.js', 'js/scanner.js', 'js/app.js', 'data/names.json',
   'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/apple-touch-icon.png'];
 

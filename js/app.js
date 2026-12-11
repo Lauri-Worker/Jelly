@@ -120,6 +120,7 @@
             <dt>Nummer</dt><dd>${esc(c.number)}${c.setTotal ? '/' + esc(c.setTotal) : ''}</dd>
             ${c.rarity ? `<dt>Seltenheit</dt><dd>${esc(c.rarity)}</dd>` : ''}
             <dt>Cardmarket</dt><dd>${fmt(c.eur, 'EUR')}</dd>
+            ${c.eurInfo ? `<dt></dt><dd class="sub">ab ${fmt(c.eurInfo.low, 'EUR')} · Trend ${fmt(c.eurInfo.trend, 'EUR')}<br>Ø 7 Tage ${fmt(c.eurInfo.avg7, 'EUR')} · Ø 30 Tage ${fmt(c.eurInfo.avg30, 'EUR')}</dd>` : ''}
             <dt>TCGplayer</dt><dd>${fmt(c.usd, 'USD')}</dd>
             <dt>Hinzugefügt</dt><dd>${new Date(c.addedAt).toLocaleDateString('de-DE')}</dd>
           </dl>
@@ -432,6 +433,7 @@
       return;
     }
     ocrReady = true;
+    $('#frame').classList.add('live');
     hintIdle();
     loop();
   }
@@ -441,6 +443,7 @@
   function closeScanner() {
     scanning = false;
     clearTimeout(loopT);
+    $('#frame').classList.remove('live');
     Cam.stop();
     $('#scanner').hidden = true;
     document.body.style.overflow = '';
@@ -473,7 +476,7 @@
       let found = 0;
       for (let i = 0; i < reads.length; i++) {
         status(`${reads.length} Karten gefunden · Preise ${i + 1}/${reads.length} …`);
-        const hit = await window.CardAPI.identify(reads[i]).catch(() => null);
+        const hit = await identifyChecked(reads[i]).catch(() => null);
         if (hit && hit.best) { addPending({ ...hit.best, _options: hit.options }); found++; }
       }
       const filled = reads.length;
@@ -516,6 +519,20 @@
     paused = false;
   });
 
+  /**
+   * Karte nachschlagen; passen die gelesenen KP nicht, die anderen gelesenen Namen probieren
+   * (z. B. wenn doch der Name der Vorentwicklung erwischt wurde).
+   */
+  async function identifyChecked(r) {
+    const hit = await window.CardAPI.identify(r);
+    if (!r.hp || !r.alts || !r.alts.length || (hit && hit.best && (!hit.best.hp || hit.best.hp === r.hp))) return hit;
+    for (const a of r.alts) {
+      const h2 = await window.CardAPI.identify({ ...r, name: a.name, lang: a.lang }).catch(() => null);
+      if (h2 && h2.best && h2.best.hp === r.hp) return h2;
+    }
+    return hit;
+  }
+
   async function scanOnce(manual) {
     if (busy) return;
     const frame = $('#frame');
@@ -530,7 +547,7 @@
         if (r.ocrLine) lastOcr = r.ocrLine;
         if (!r.blank && r.name && (r.exact || (r.number && r.total && r.name.length >= 5))) {
           status(`Suche „${String(r.ocrLine).split('\n')[0].trim().slice(0, 28)}" …`);
-          const hit = await window.CardAPI.identify(r);
+          const hit = await identifyChecked(r);
           if (hit && hit.best) {
             const isSame = hit.best.cardId === lastId;
             if (manual || !isSame || sawChange) {

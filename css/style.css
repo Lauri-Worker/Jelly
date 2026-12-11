@@ -116,8 +116,8 @@ svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width:
 .binder-grid i:nth-child(4) { top: 66.66%; left: 0; right: 0; height: 1.5px; }
 .scanline { position: absolute; left: 6%; right: 6%; height: 2px; top: 0; border-radius: 2px;
   background: linear-gradient(90deg, transparent, var(--accent), transparent); opacity: 0; }
-.frame.busy .scanline { opacity: .9; animation: sweep 1.2s ease-in-out infinite alternate; }
-@keyframes sweep { to { top: 100%; } }
+.frame.live .scanline { opacity: .9; animation: sweep 1.8s ease-in-out infinite alternate; }
+@keyframes sweep { from { top: 0; } to { top: calc(100% - 2px); } }
 .pop { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); pointer-events: none;
   font-size: 34px; font-weight: 800; color: #fff; text-shadow: 0 2px 12px rgba(0,0,0,.7); white-space: nowrap; opacity: 0; }
 .pop.show { animation: pop 1.3s ease forwards; }

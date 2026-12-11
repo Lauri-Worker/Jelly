@@ -28,10 +28,24 @@
 
   /* ---------- Preise ---------- */
   const num = (v) => (typeof v === 'number' && isFinite(v) && v > 0 ? v : null);
+  const median = (vals) => {
+    const v = vals.filter((x) => x != null).sort((a, b) => a - b);
+    if (!v.length) return null;
+    return v.length % 2 ? v[(v.length - 1) / 2] : (v[v.length / 2 - 1] + v[v.length / 2]) / 2;
+  };
+  /**
+   * Cardmarket-Wert: Mittelwert (Median) aus Trend, 7- und 30-Tage-Durchschnitt.
+   * Der Trend allein schlägt bei selten verkauften Karten durch einzelne teure Verkäufe stark aus.
+   */
   function pickEur(cm) {
     if (!cm) return null;
-    return num(cm.trend) ?? num(cm.avg) ?? num(cm.avg7) ?? num(cm.avg30) ?? num(cm.low)
-      ?? num(cm['trend-holo']) ?? num(cm['avg-holo']) ?? num(cm['avg30-holo']) ?? num(cm['low-holo']);
+    return median([num(cm.trend), num(cm.avg7), num(cm.avg30)]) ?? num(cm.avg) ?? num(cm.low)
+      ?? median([num(cm['trend-holo']), num(cm['avg7-holo']), num(cm['avg30-holo'])]) ?? num(cm['avg-holo']) ?? num(cm['low-holo']);
+  }
+  function eurDetails(cm) {
+    if (!cm) return null;
+    const d = { low: num(cm.low), trend: num(cm.trend), avg7: num(cm.avg7), avg30: num(cm.avg30) };
+    return Object.values(d).some((x) => x != null) ? d : null;
   }
   function pickUsd(tp) {
     if (!tp) return null;
@@ -63,6 +77,7 @@
       imgLarge: img ? img + '/high.webp' : '',
       usd: pickUsd(pr.tcgplayer),
       eur: pickEur(pr.cardmarket),
+      eurInfo: eurDetails(pr.cardmarket),
       cmUrl: 'https://www.cardmarket.com/de/Pokemon/Products/Search?searchString=' + encodeURIComponent(name),
       tcgUrl: 'https://www.tcgplayer.com/search/pokemon/product?q=' + encodeURIComponent(name),
     };
@@ -82,7 +97,7 @@
           const e = await getJSON(BASE + 'en/cards/' + encodeURIComponent(id)).catch(() => null);
           if (e) {
             const en = normalize(e, 'en');
-            if (n.eur == null) n.eur = en.eur;
+            if (n.eur == null) { n.eur = en.eur; n.eurInfo = en.eurInfo; }
             if (n.usd == null) n.usd = en.usd;
             if (!n.img) { n.img = en.img; n.imgLarge = en.imgLarge; }
             if (!n.setName) n.setName = en.setName;
@@ -215,7 +230,7 @@
     for (let i = 0; i < items.length; i += 8) {
       const chunk = items.slice(i, i + 8);
       const res = await Promise.all(chunk.map((it) => card(it.lang || 'en', it.cardId, true).catch(() => null)));
-      res.forEach((c, j) => { if (c) out[chunk[j].cardId] = { usd: c.usd, eur: c.eur }; });
+      res.forEach((c, j) => { if (c) out[chunk[j].cardId] = { usd: c.usd, eur: c.eur, eurInfo: c.eurInfo }; });
     }
     return out;
   }

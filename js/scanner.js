@@ -142,8 +142,24 @@
     'vmax', 'vstar', 'tera', 'ability', 'weakness', 'resistance', 'retreat', 'illus', 'put', 'this', 'card', 'your', 'the', 'and']);
   const fold = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
+  /** Wort leitet den Hinweis „Entsteht aus X" / „Entwickelt sich aus X" / „Evolves from X" ein? */
+  function isEvoMarker(w) {
+    return w === 'aus' || w === 'from' || lev(w, 'entsteht', 2) <= 2 || lev(w, 'entwickelt', 2) <= 2 || lev(w, 'evolves', 2) <= 2;
+  }
+  /**
+   * Wörter einer OCR-Zeile, ohne Füllwörter – und ohne den Namen der Vorentwicklung, der auf
+   * Phase-1/2-Karten klein unter dem Namen steht (sonst würde z. B. Cosmovum als Cosmog erkannt).
+   */
   function wordsOf(line) {
-    return fold(line).replace(/[^a-z' .-]/g, ' ').split(/\s+/).map((w) => w.replace(/[^a-z]/g, '')).filter((w) => w.length >= 3 && !STOP.has(w));
+    const raw = fold(line).replace(/[^a-z' .-]/g, ' ').split(/\s+/).map((w) => w.replace(/[^a-z]/g, '')).filter(Boolean);
+    const out = [];
+    let skip = 0;
+    for (const w of raw) {
+      if (w.length >= 3 && isEvoMarker(w)) { skip = 2; continue; }
+      if (skip > 0 && w.length >= 3) { skip--; continue; }
+      if (w.length >= 3 && !STOP.has(w)) out.push(w);
+    }
+    return out;
   }
   function bestSpecies(words, strict = false) {
     const cands = words.slice();
@@ -162,14 +178,21 @@
   /** Sucht in (mehrzeiligem) OCR-Text den besten Pokémon-Namen. */
   function matchName(text) {
     const lines = String(text || '').split(/\n+/).filter((l) => l.trim());
-    let best = null, bestLine = '';
+    const hits = [];
     if (species && species.length) {
-      for (const line of lines) {
+      lines.forEach((line, i) => {
         const b = bestSpecies(wordsOf(line));
-        if (b && (!best || b.d < best.d || (b.d === best.d && b.key.length > best.key.length))) { best = b; bestLine = line; }
-      }
+        if (b) hits.push({ ...b, line: line.trim(), i });
+      });
     }
-    if (best) return { name: best.query, lang: best.lang, exact: true, line: bestLine.trim() };
+    // bester Treffer: wenigste Lesefehler, dann weiter oben (der Name steht ganz oben), dann längerer Name
+    hits.sort((a, b) => a.d - b.d || a.i - b.i || b.key.length - a.key.length);
+    if (hits.length) {
+      const best = hits[0];
+      const alts = [];
+      hits.slice(1).forEach((h) => { if (h.query !== best.query && !alts.some((a) => a.name === h.query)) alts.push({ name: h.query, lang: h.lang }); });
+      return { name: best.query, lang: best.lang, exact: true, line: best.line, alts };
+    }
     // Fallback (Trainer-/Energiekarten oder ohne Namensliste): längstes Wort der ersten Zeile
     const words = wordsOf(lines[0] || '');
     const w = words.sort((a, b) => b.length - a.length)[0];
@@ -249,7 +272,7 @@
     }
     if (!m) return { blank: false, ocrLine: line };
     const n = withNumber ? await readNumber(card) : { number: null, total: null };
-    return { blank: false, name: m.name, lang: m.lang || 'de', exact: m.exact, hp, number: n.number, total: n.total, ocrLine: line };
+    return { blank: false, name: m.name, lang: m.lang || 'de', exact: m.exact, alts: m.alts || [], hp, number: n.number, total: n.total, ocrLine: line };
   }
 
   /**
