@@ -406,8 +406,51 @@
    * klappt bei klaren Fotos); jede Zelle ohne Treffer wird danach einzeln genauer gelesen.
    * Rückgabe: Liste von { name, lang, hp, number, total, ocrLine } in Lesereihenfolge.
    */
+  /**
+   * Findet den Bereich der Karten im Foto (Binder mit Rand, Tisch, Hand …) über die gelben
+   * Kartenränder. Rückgabe {x, y, w, h} in Pixeln oder null, wenn nichts Eindeutiges gefunden wird.
+   */
+  function findGrid(src) {
+    const W = 240, H = Math.max(1, Math.round(src.height * W / src.width));
+    const c = document.createElement('canvas');
+    c.width = W; c.height = H;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    g.drawImage(src, 0, 0, W, H);
+    const d = g.getImageData(0, 0, W, H).data;
+    const col = new Float32Array(W), row = new Float32Array(H);
+    let total = 0;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const i = (y * W + x) * 4, r = d[i], gg = d[i + 1], b = d[i + 2];
+      if (r > 130 && gg > 100 && r - b > 70 && gg - b > 50 && Math.abs(r - gg) < 90) { col[x]++; row[y]++; total++; }
+    }
+    if (total < W * H * 0.02) return null;
+    const bounds = (a, n) => {
+      const sm = Array.from(a, (_, i) => (a[Math.max(0, i - 1)] + a[i] + a[Math.min(n - 1, i + 1)]) / 3);
+      const mx = Math.max(...sm), th = mx * 0.18;
+      let lo = 0, hi = n - 1;
+      while (lo < n && sm[lo] < th) lo++;
+      while (hi > lo && sm[hi] < th) hi--;
+      return [lo, hi + 1];
+    };
+    const [x0, x1] = bounds(col, W), [y0, y1] = bounds(row, H);
+    const bw = x1 - x0, bh = y1 - y0;
+    // muss nach mehreren Karten aussehen und nennenswert kleiner als das Foto sein, sonst bringt es nichts
+    if (bw < W * 0.35 || bh < H * 0.35 || (bw > W * 0.95 && bh > H * 0.95)) return null;
+    const k = src.width / W, mx = bw * 0.035, my = bh * 0.015;
+    const x = Math.max(0, (x0 - mx) * k), y = Math.max(0, (y0 - my) * k);
+    return { x, y, w: Math.min(src.width - x, (bw + 2 * mx) * k), h: Math.min(src.height - y, (bh + 2 * my) * k) };
+  }
+
   async function readPage(page, onStep) {
     const step = (t) => onStep && onStep(t);
+    // nur den Kartenbereich verwenden (Foto mit Rand drumherum)
+    const area = findGrid(page);
+    if (area) {
+      const pc = document.createElement('canvas');
+      pc.width = Math.round(area.w); pc.height = Math.round(area.h);
+      pc.getContext('2d').drawImage(page, area.x, area.y, area.w, area.h, 0, 0, pc.width, pc.height);
+      page = pc;
+    }
     const found = new Array(9).fill(null);
 
     // 1) ganze Seite
@@ -473,8 +516,9 @@
       out.push({ blank: false, name: c.name, lang: c.lang, hp: c.hp, exact: true, number: n.number, total: n.total, ocrLine: c.line, cell: i, alts: alts.slice(0, 6) });
     }
     out.cells = cs;
+    out.area = area;
     return out;
   }
 
-  window.Scanner = { Camera, init, readCard, readPage, matchName, loadSpecies, parseNumber, parseHp, _dev: { crop, enhance, binarize, ocr, ocrData, linesOf, bestSpecies, nearSpecies, wordsOf, readCell, cells } };
+  window.Scanner = { Camera, init, readCard, readPage, matchName, loadSpecies, parseNumber, parseHp, _dev: { findGrid, crop, enhance, binarize, ocr, ocrData, linesOf, bestSpecies, nearSpecies, wordsOf, readCell, cells } };
 })();
