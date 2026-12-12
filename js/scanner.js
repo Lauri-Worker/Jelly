@@ -441,6 +441,76 @@
     return { x, y, w: Math.min(src.width - x, (bw + 2 * mx) * k), h: Math.min(src.height - y, (bh + 2 * my) * k) };
   }
 
+  /**
+   * Schneidet die 9 Karten anhand der gelben Ränder aus (Zeilen/Spalten sind bei schräg
+   * fotografierten Seiten unterschiedlich groß). null, wenn die Ränder nicht klar erkennbar sind.
+   */
+  function gridCells(page) {
+    const W = 240, H = Math.max(1, Math.round(page.height * W / page.width));
+    const c = document.createElement('canvas');
+    c.width = W; c.height = H;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    g.drawImage(page, 0, 0, W, H);
+    const d = g.getImageData(0, 0, W, H).data;
+    const m = new Uint8Array(W * H);
+    for (let i = 0; i < W * H; i++) {
+      const r = d[i * 4], gg = d[i * 4 + 1], b = d[i * 4 + 2];
+      m[i] = r > 130 && gg > 100 && r - b > 70 && gg - b > 50 && Math.abs(r - gg) < 90 ? 1 : 0;
+    }
+    // Profil (Anteil gelber Pixel) entlang einer Achse innerhalb eines Streifens
+    const prof = (vertical, a0, a1) => {
+      const n = vertical ? H : W, out = new Float32Array(n);
+      for (let i = 0; i < n; i++) {
+        let k = 0;
+        for (let j = a0; j < a1; j++) k += vertical ? m[i * W + j] : m[j * W + i];
+        out[i] = k / Math.max(1, a1 - a0);
+      }
+      return out;
+    };
+    // Zwischen zwei Karten liegen zwei gelbe Ränder dicht beieinander → Grenze in der Mitte;
+    // die Außenkanten sind oft schwach (Schatten, Binderrand) und werden notfalls hochgerechnet.
+    const splits = (p) => {
+      const n = p.length, runs = [];
+      for (let i = 0; i < n; i++) {
+        if (p[i] < 0.3) continue;
+        const last = runs[runs.length - 1];
+        if (last && i - last[1] <= 1) last[1] = i; else runs.push([i, i]);
+      }
+      const mids = [];
+      for (let i = 0; i < runs.length - 1; i++) {
+        const A = runs[i], B = runs[i + 1];
+        if (B[0] - A[1] <= n * 0.07 && A[1] - A[0] < n * 0.06 && B[1] - B[0] < n * 0.06) mids.push((A[0] + B[1]) / 2);
+      }
+      const pick = (exp) => mids.filter((v) => Math.abs(v - exp) < n * 0.15).sort((x, y) => Math.abs(x - exp) - Math.abs(y - exp))[0];
+      const b1 = pick(n / 3), b2 = pick(n * 2 / 3);
+      if (b1 == null || b2 == null || b2 - b1 < n * 0.2) return null;
+      const pitch = b2 - b1;
+      const first = runs.length ? runs[0][0] : -1, last = runs.length ? runs[runs.length - 1][1] : -1;
+      const top = b1 - first >= pitch * 0.75 && b1 - first <= pitch * 1.35 ? first : Math.max(0, b1 - pitch * 1.05);
+      const bot = last - b2 >= pitch * 0.7 && last - b2 <= pitch * 1.3 ? last + 1 : Math.min(n, b2 + pitch * 0.98);
+      return [top, b1, b2, bot];
+    };
+    const rowsBy = [0, 1, 2].map((k) => splits(prof(true, Math.round(W * k / 3), Math.round(W * (k + 1) / 3))));
+    const colsBy = [0, 1, 2].map((k) => splits(prof(false, Math.round(H * k / 3), Math.round(H * (k + 1) / 3))));
+    if (rowsBy.filter(Boolean).length < 2 || colsBy.filter(Boolean).length < 2) return null;
+    const fill = (arr) => arr.map((a) => a || arr.find(Boolean));
+    const R = fill(rowsBy), C = fill(colsBy), k = page.width / W;
+    const out = [];
+    for (let r = 0; r < 3; r++) for (let col = 0; col < 3; col++) {
+      const ys = R[col], xs = C[r];
+      let x0 = xs[col], x1 = xs[col + 1], y0 = ys[r], y1 = ys[r + 1];
+      const px = (x1 - x0) * 0.04, py = (y1 - y0) * 0.03;
+      x0 = Math.max(0, x0 - px) * k; y0 = Math.max(0, y0 - py) * k;
+      x1 = Math.min(W, x1 + px) * k; y1 = Math.min(H, y1 + py) * k;
+      const cv = document.createElement('canvas');
+      cv.width = Math.max(1, Math.round(x1 - x0)); cv.height = Math.max(1, Math.round(y1 - y0));
+      cv.getContext('2d').drawImage(page, x0, y0, x1 - x0, y1 - y0, 0, 0, cv.width, cv.height);
+      cv.box = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+      out.push(cv);
+    }
+    return out;
+  }
+
   async function readPage(page, onStep) {
     const step = (t) => onStep && onStep(t);
     // nur den Kartenbereich verwenden (Foto mit Rand drumherum)
@@ -478,7 +548,20 @@
     }
     // Kartennamen sind groß gedruckt – kleine Treffer (Attackentext, „Entwickelt sich aus …") verwerfen
     const maxH = cands.length ? Math.max(...cands.map((c) => c.h)) : 0;
+    const cs = gridCells(page) || cells(page);
     const cellOf = (c) => {
+      if (cs[0].box) {
+        // Name steht oben in der Karte: Zelle, in deren oberer Hälfte der Mittelpunkt liegt
+        let bi = -1, bd = Infinity;
+        cs.forEach((cv, i) => {
+          const b = cv.box;
+          const dx = c.cx < b.x ? b.x - c.cx : c.cx > b.x + b.w ? c.cx - b.x - b.w : 0;
+          const dy = c.cy < b.y ? b.y - c.cy : c.cy > b.y + b.h * 0.6 ? c.cy - b.y - b.h * 0.6 : 0;
+          const dd = dx + dy;
+          if (dd < bd) { bd = dd; bi = i; }
+        });
+        return bi;
+      }
       const col = Math.min(2, Math.floor(c.cx / (page.width / 3)));
       // der Name steht oben auf der Karte: zur Zelle gehört, wessen Oberkante darüber liegt
       const row = Math.min(2, Math.floor((c.cy + page.height / 3 * 0.1) / (page.height / 3)));
@@ -497,7 +580,6 @@
     });
 
     // 2) leere Zellen einzeln genauer lesen
-    const cs = cells(page);
     for (let i = 0; i < 9; i++) {
       if (found[i]) continue;
       step(`Karte ${i + 1}/9 wird gelesen …`);
@@ -520,5 +602,5 @@
     return out;
   }
 
-  window.Scanner = { Camera, init, readCard, readPage, matchName, loadSpecies, parseNumber, parseHp, _dev: { findGrid, crop, enhance, binarize, ocr, ocrData, linesOf, bestSpecies, nearSpecies, wordsOf, readCell, cells } };
+  window.Scanner = { Camera, init, readCard, readPage, matchName, loadSpecies, parseNumber, parseHp, _dev: { findGrid, gridCells, crop, enhance, binarize, ocr, ocrData, linesOf, bestSpecies, nearSpecies, wordsOf, readCell, cells } };
 })();
