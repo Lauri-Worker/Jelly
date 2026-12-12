@@ -26,7 +26,8 @@
   // Fehlt ein deutsches Kartenbild, das englische nehmen
   const IMG_FALLBACK = "if(this.src.indexOf('/de/')>0){this.src=this.src.replace('/de/','/en/')}else{this.onerror=null;this.style.visibility='hidden'}";
   function tileHTML(c, extra = '') {
-    return `<div class="img">${c.img ? `<img src="${esc(c.img)}" alt="" loading="lazy" onerror="${IMG_FALLBACK}">` : ''}${extra}</div>
+    const unsure = c._unsure ? '<span class="unsure" title="Bild passt nicht sicher – bitte prüfen">?</span>' : '';
+    return `<div class="img">${c.img ? `<img src="${esc(c.img)}" alt="" loading="lazy" onerror="${IMG_FALLBACK}">` : ''}${unsure}${extra}</div>
       <div class="name">${esc(c.name)}</div>
       <div class="meta">${esc(c.setName) || '&nbsp;'}</div>
       <div class="meta num">${c.number ? 'Nr. ' + esc(c.number) + (c.setTotal ? '/' + esc(c.setTotal) : '') : '&nbsp;'}</div>
@@ -232,6 +233,10 @@
     $('#review-grid').innerHTML = n
       ? pending.map((p) => `<button class="tile" data-tmp="${p.tmp}">${tileHTML(p)}</button>`).join('')
       : '<div class="note">Keine Karten mehr. Scanne weiter oder suche manuell.</div>';
+    const unsure = pending.filter((p) => p._unsure).length;
+    $('#review-hint').textContent = unsure
+      ? `${plural(unsure, 'Karte', 'Karten')} mit „?" bitte prüfen – das Bild passt nicht sicher. Antippen, um die Version zu ändern oder sie zu entfernen.`
+      : 'Tippe eine Karte an, um die Version zu ändern oder sie zu entfernen.';
     $('#review-save').disabled = !n;
     $('#review-save').textContent = n ? `${plural(n, 'Karte', 'Karten')} speichern` : 'Karten speichern';
   }
@@ -262,6 +267,8 @@
         vDetails.set(o.cardId, o);
         if (!list.some((r) => r.id === o.cardId)) list.push({ id: o.cardId, localId: o.number, name: o.name, image: '', _img: o.img });
       });
+      // beste Bildtreffer des Scans zuerst
+      if (p._rank) list = list.slice().sort((a, b) => (p._rank[b.id] ?? -2) - (p._rank[a.id] ?? -2));
       vList = list;
       renderVersions();
     } catch {
@@ -325,7 +332,7 @@
       t.style.opacity = '';
       if (!d) return toast('Karte konnte nicht geladen werden');
     }
-    Object.assign(versionTarget, d);
+    Object.assign(versionTarget, d, { _unsure: false });
     closeSheet('sheet-version'); renderReview(); renderTray(); renderPendingUI();
   });
   $('#version-remove').addEventListener('click', () => {
@@ -343,7 +350,7 @@
     const li = e.target.closest('li'); if (!li) return;
     const k = S.collection(li.dataset.id);
     const n = pending.length;
-    S.addCards(pending.map(({ tmp, _options, ...c }) => c), k.id);
+    S.addCards(pending.map(({ tmp, _options, _unsure, _rank, ...c }) => c), k.id);
     pending.length = 0;
     renderTray(); renderPendingUI();
     while (stack.length) closeSheetSilently(stack[stack.length - 1]);
@@ -473,12 +480,19 @@
     try {
       status('Binderseite wird gelesen …');
       const reads = await window.Scanner.readPage(page, (t) => status('Binderseite: ' + t));
-      let found = 0;
+      const results = [];
       for (let i = 0; i < reads.length; i++) {
-        status(`${reads.length} Karten gefunden · Preise ${i + 1}/${reads.length} …`);
-        const hit = await identifyChecked(reads[i]).catch(() => null);
-        if (hit && hit.best) { addPending({ ...hit.best, _options: hit.options }); found++; }
+        status(`${reads.length} Karten gefunden · Abgleich ${i + 1}/${reads.length} …`);
+        const r = reads[i];
+        const hit = await identifyChecked(r).catch(() => null);
+        const cell = reads.cells ? reads.cells[r.cell] : null;
+        const v = cell ? await verifyByImage(cell, r, hit, true).catch((e) => { console.warn(e); return hit; }) : hit;
+        if (v && v.best) results.push({ ...v.best, _options: v.options, _unsure: !!v.unsure, _rank: v.rank, _score: v.score });
       }
+      // dieselbe Karte doppelt? Unsichere Doppel weglassen (meist ein Lesefehler im Nachbarfeld)
+      const keep = results.filter((c) => !(c._unsure && results.some((o) => o !== c && o.cardId === c.cardId && !o._unsure)));
+      keep.forEach((c) => { delete c._score; addPending(c); });
+      const found = keep.length;
       const filled = reads.length;
       status(found
         ? `${plural(found, 'Karte', 'Karten')} erkannt${filled > found ? ` · ${filled - found} nicht gefunden` : ''} · fehlt eine? Einzeln scannen`
@@ -533,6 +547,58 @@
     return hit;
   }
 
+  /**
+   * Zweite Absicherung: vergleicht das Foto mit den Kartenbildern aller in Frage kommenden Drucke
+   * (erkannter Name, ähnliche/abgeschnittene Namen, Vorentwicklung …) und nimmt den besten Bildtreffer.
+   * Rückgabe wie identify() plus { unsure, score, rank }.
+   */
+  const MATCH_OK = 0.38;
+  async function verifyByImage(photo, r, hit, loose) {
+    const IM = window.ImageMatch;
+    if (!IM || !IM.usable || !photo) return hit;
+    const names = [];
+    const addName = (n, lang) => {
+      if (!n) return;
+      const b = window.CardAPI.baseName(n);
+      if (!names.some((x) => x.base.toLowerCase() === b.toLowerCase())) names.push({ name: n, base: b, lang: lang || r.lang || 'de' });
+    };
+    addName(r.name, r.lang);
+    if (hit && hit.best) addName(hit.best.name, hit.best.lang);
+    (r.alts || []).forEach((a) => addName(a.name, a.lang));
+    const cands = [];
+    for (const [i, n] of names.slice(0, 5).entries()) {
+      const cs = await window.CardAPI.candidates({ name: n.name, lang: n.lang, number: r.number, hp: r.hp, max: i === 0 ? 36 : 16 }).catch(() => []);
+      cs.forEach((c) => { if (!cands.some((x) => x.id === c.id)) cands.push(c); });
+    }
+    if (hit && hit.options) hit.options.forEach((o) => {
+      if (!cands.some((x) => x.id === o.cardId)) cands.push({ id: o.cardId, lang: o.lang, name: o.name, localId: o.number, img: o.img, full: o });
+    });
+    // fehlende Bilder (deutsche Datenbank hat nicht immer eins) über die Kartendetails holen
+    const noImg = cands.filter((c) => !c.img).slice(0, 12);
+    await Promise.all(noImg.map(async (c) => {
+      const d = await window.CardAPI.card(c.lang, c.id).catch(() => null);
+      if (d) { c.full = d; c.img = d.img; }
+    }));
+    const withImg = cands.filter((c) => c.img);
+    if (!withImg.length) return hit;
+    const ranked = await IM.rank(photo, withImg, { loose });
+    // gelesene Sammlernummer als kleiner Bonus
+    ranked.forEach((x) => { if (x.score != null && r.number && numOf(x.cand.localId) === parseInt(r.number, 10)) x.score += 0.04; });
+    ranked.sort((a, b) => (b.score ?? -2) - (a.score ?? -2));
+    const top = ranked[0];
+    const rank = {};
+    ranked.forEach((x) => { if (x.score != null) rank[x.cand.id] = +x.score.toFixed(3); });
+    (window.__ksDebug = window.__ksDebug || []).push({ read: r.name, alts: (r.alts || []).map((a) => a.name), n: r.number, hp: r.hp,
+      text: hit && hit.best ? hit.best.cardId : null, top: ranked.slice(0, 4).map((x) => x.cand.id + ':' + (x.score == null ? '-' : x.score.toFixed(3))) });
+    if (!top || top.score == null) return hit;
+    if (top.score < MATCH_OK) return hit ? { ...hit, unsure: true, score: top.score, rank } : null;
+    if (hit && hit.best && hit.best.cardId === top.cand.id) return { ...hit, score: top.score, rank };
+    const best = top.cand.full || await window.CardAPI.card(top.cand.lang, top.cand.id).catch(() => null);
+    if (!best) return hit;
+    const options = [best].concat((hit && hit.options || []).filter((o) => o.cardId !== best.cardId));
+    return { best, options, score: top.score, rank };
+  }
+
   async function scanOnce(manual) {
     if (busy) return;
     const frame = $('#frame');
@@ -547,11 +613,13 @@
         if (r.ocrLine) lastOcr = r.ocrLine;
         if (!r.blank && r.name && (r.exact || (r.number && r.total && r.name.length >= 5))) {
           status(`Suche „${String(r.ocrLine).split('\n')[0].trim().slice(0, 28)}" …`);
-          const hit = await identifyChecked(r);
+          let hit = await identifyChecked(r).catch(() => null);
+          status('Bildabgleich …');
+          hit = await verifyByImage(shot, r, hit, false).catch((e) => { console.warn(e); return hit; });
           if (hit && hit.best) {
             const isSame = hit.best.cardId === lastId;
             if (manual || !isSame || sawChange) {
-              addPending({ ...hit.best, _options: hit.options });
+              addPending({ ...hit.best, _options: hit.options, _unsure: !!hit.unsure, _rank: hit.rank });
               lastId = hit.best.cardId; sawChange = false;
               status(`${hit.best.name} erkannt · nächste Karte!`);
             } else {

@@ -217,3 +217,4 @@ svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width:
 .spinner { width: 26px; height: 26px; border-radius: 50%; border: 3px solid var(--line); border-top-color: var(--accent); animation: spin .8s linear infinite; margin: 30px auto; grid-column: 1 / -1; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .grid .note { grid-column: 1 / -1; color: var(--muted); text-align: center; padding: 20px; font-size: 14px; }
+.tile .unsure { position: absolute; top: 6px; left: 6px; width: 22px; height: 22px; border-radius: 50%; background: #ffb020; color: #1a1200; font-size: 13px; font-weight: 800; display: grid; place-items: center; box-shadow: 0 1px 4px rgba(0,0,0,.4); }

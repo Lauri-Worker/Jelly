@@ -172,8 +172,30 @@
         const d = lev(w, s.key, max);
         if (d <= max && (!best || d < best.d || (d === best.d && s.key.length > best.key.length))) best = { ...s, d };
       }
+      // abgeschnitten gelesen („Aggros" → Aggrostella statt Aggron): eindeutiger Namensanfang zählt fast wie exakt
+      if (w.length >= (strict ? 6 : 5) && (!best || best.d >= 1)) {
+        const pre = species.filter((s) => s.key.length > w.length && s.key.startsWith(w));
+        const keys = new Set(pre.map((s) => s.key));
+        if (keys.size === 1 && (!best || best.d > 0.5)) best = { ...pre[0], d: 0.5 };
+      }
     }
     return best;
+  }
+  /** Ähnliche Namen (Lesefehler, abgeschnittene Wörter) – Kandidaten für den Bildabgleich. */
+  function nearSpecies(words, n = 4) {
+    const out = [];
+    for (const w of words) {
+      if (w.length < 4) continue;
+      for (const s of species) {
+        let d = lev(w, s.key, 2);
+        if (d > 2 && w.length >= 4 && s.key.startsWith(w)) d = 1;
+        if (d <= 2 && !(w.length <= 4 && d > 0 && !s.key.startsWith(w))) out.push({ name: s.query, lang: s.lang, d });
+      }
+    }
+    out.sort((a, b) => a.d - b.d);
+    const res = [];
+    for (const o of out) if (!res.some((r) => r.name === o.name)) res.push({ name: o.name, lang: o.lang });
+    return res.slice(0, n);
   }
   /** Sucht in (mehrzeiligem) OCR-Text den besten Pokémon-Namen. */
   function matchName(text) {
@@ -190,7 +212,9 @@
     if (hits.length) {
       const best = hits[0];
       const alts = [];
-      hits.slice(1).forEach((h) => { if (h.query !== best.query && !alts.some((a) => a.name === h.query)) alts.push({ name: h.query, lang: h.lang }); });
+      const add = (a) => { if (a.name !== best.query && !alts.some((x) => x.name === a.name)) alts.push(a); };
+      hits.slice(1).forEach((h) => add({ name: h.query, lang: h.lang }));
+      nearSpecies(wordsOf(best.line)).forEach(add);
       return { name: best.query, lang: best.lang, exact: true, line: best.line, alts };
     }
     // Fallback (Trainer-/Energiekarten oder ohne Namensliste): längstes Wort der ersten Zeile
@@ -364,7 +388,7 @@
     inner.width = Math.round(cell.width - 2 * px); inner.height = Math.round(cell.height - 2 * py);
     inner.getContext('2d').drawImage(cell, px, py, inner.width, inner.height, 0, 0, inner.width, inner.height);
     const r = await readCard(inner, false);
-    if (r && r.name && r.exact) return { name: r.name, lang: r.lang, hp: r.hp, line: r.ocrLine };
+    if (r && r.name && r.exact) return { name: r.name, lang: r.lang, hp: r.hp, line: r.ocrLine, alts: r.alts || [] };
     // b) Karte sitzt verschoben: obere Hälfte der Zelle als verstreuten Text lesen, in zwei Größen
     //    (Tesseract reagiert empfindlich auf den Ausschnitt – zwei Varianten fangen das meist ab)
     for (const [W, psm] of [[1000, '11'], [1600, '11'], [1600, '12']]) {
@@ -372,7 +396,7 @@
       if (enhance(k) < 14) return null;
       const t = await ocr(k, psm);
       const m = matchName(t);
-      if (m && m.exact) return { name: m.name, lang: m.lang, hp: parseHp(m.line) || parseHp(t), line: m.line || t };
+      if (m && m.exact) return { name: m.name, lang: m.lang, hp: parseHp(m.line) || parseHp(t), line: m.line || t, alts: m.alts || [] };
     }
     return null;
   }
@@ -411,11 +435,21 @@
     }
     // Kartennamen sind groß gedruckt – kleine Treffer (Attackentext, „Entwickelt sich aus …") verwerfen
     const maxH = cands.length ? Math.max(...cands.map((c) => c.h)) : 0;
-    cands.filter((c) => c.h >= maxH * 0.5).sort((a, b) => b.h - a.h || a.d - b.d).forEach((c) => {
+    const cellOf = (c) => {
       const col = Math.min(2, Math.floor(c.cx / (page.width / 3)));
       // der Name steht oben auf der Karte: zur Zelle gehört, wessen Oberkante darüber liegt
       const row = Math.min(2, Math.floor((c.cy + page.height / 3 * 0.1) / (page.height / 3)));
-      const i = row * 3 + col;
+      return row * 3 + col;
+    };
+    // alle Namen einer Zelle (auch kleine) merken – der Bildabgleich entscheidet später mit
+    const seenIn = Array.from({ length: 9 }, () => []);
+    cands.forEach((c) => {
+      const l = seenIn[cellOf(c)];
+      if (!l.some((x) => x.name === c.name)) l.push({ name: c.name, lang: c.lang });
+      nearSpecies(wordsOf(c.line)).forEach((a) => { if (!l.some((x) => x.name === a.name)) l.push(a); });
+    });
+    cands.filter((c) => c.h >= maxH * 0.5).sort((a, b) => b.h - a.h || a.d - b.d).forEach((c) => {
+      const i = cellOf(c);
       if (!found[i]) found[i] = c;
     });
 
@@ -434,10 +468,13 @@
       if (!c) continue;
       step(`Nummer ${out.length + 1} wird gelesen …`);
       const n = await readNumber(cs[i], 2).catch(() => ({ number: null, total: null }));
-      out.push({ blank: false, name: c.name, lang: c.lang, hp: c.hp, exact: true, number: n.number, total: n.total, ocrLine: c.line, cell: i });
+      const alts = [];
+      (c.alts || []).concat(seenIn[i]).forEach((a) => { if (a.name !== c.name && !alts.some((x) => x.name === a.name)) alts.push(a); });
+      out.push({ blank: false, name: c.name, lang: c.lang, hp: c.hp, exact: true, number: n.number, total: n.total, ocrLine: c.line, cell: i, alts: alts.slice(0, 6) });
     }
+    out.cells = cs;
     return out;
   }
 
-  window.Scanner = { Camera, init, readCard, readPage, matchName, loadSpecies, parseNumber, parseHp, _dev: { crop, enhance, binarize, ocr, ocrData, linesOf, bestSpecies, wordsOf, readCell, cells } };
+  window.Scanner = { Camera, init, readCard, readPage, matchName, loadSpecies, parseNumber, parseHp, _dev: { crop, enhance, binarize, ocr, ocrData, linesOf, bestSpecies, nearSpecies, wordsOf, readCell, cells } };
 })();

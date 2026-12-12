@@ -224,6 +224,29 @@
     return rs.slice().sort(newestFirst);
   }
 
+  /**
+   * Kandidaten für den Bildabgleich: alle Drucke eines Namens (Grundname, also auch ◇/V/ex …),
+   * passende Nummer und KP zuerst. Rückgabe: [{ id, lang, name, localId, img }] – img kann fehlen.
+   */
+  async function candidates({ name, lang = 'de', number, hp, max = 36 }) {
+    const base = baseName(name);
+    const langs = lang === 'en' ? ['en'] : [lang, 'en'];
+    for (const l of langs) {
+      const rs = await list(l, { name: base }).catch(() => []);
+      if (!rs.length) continue;
+      const sorted = rs.slice().sort(newestFirst);
+      const first = [];
+      if (number) sorted.forEach((r) => { if (sameNum(r.localId, number)) first.push(r); });
+      if (hp) {
+        const withHp = await list(l, { name: base, hp: 'eq:' + hp }).catch(() => []);
+        withHp.slice().sort(newestFirst).forEach((r) => { if (!first.some((x) => x.id === r.id)) first.push(r); });
+      }
+      const all = first.concat(sorted.filter((r) => !first.includes(r) && !first.some((x) => x.id === r.id)));
+      return all.slice(0, max).map((r) => ({ id: r.id, lang: l, name: r.name, localId: r.localId, img: r.image ? r.image + '/low.webp' : null }));
+    }
+    return [];
+  }
+
   /** Aktuelle Preise für gespeicherte Karten: [{cardId, lang}] → { id: {usd, eur} } */
   async function prices(items) {
     const out = {};
@@ -235,5 +258,5 @@
     return out;
   }
 
-  window.CardAPI = { search, identify, variants, card, baseName, prices };
+  window.CardAPI = { search, identify, variants, candidates, card, baseName, prices };
 })();
