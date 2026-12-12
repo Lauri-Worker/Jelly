@@ -34,11 +34,23 @@
   const IMG_FALLBACK = "if(this.src.indexOf('/de/')>0){this.src=this.src.replace('/de/','/en/')}else{this.onerror=null;this.style.visibility='hidden'}";
   function tileHTML(c, extra = '') {
     const unsure = c._unsure ? '<span class="unsure" title="Bild passt nicht sicher – bitte prüfen">?</span>' : '';
-    return `<div class="img">${c.img ? `<img src="${esc(c.img)}" alt="" loading="lazy" onerror="${IMG_FALLBACK}">` : ''}${unsure}${extra}</div>
+    const fin = c.finish && c.finish !== 'normal' ? `<span class="finish-badge">✨ ${esc(c.finishLabel || c.finish)}</span>` : '';
+    return `<div class="img">${c.img ? `<img src="${esc(c.img)}" alt="" loading="lazy" onerror="${IMG_FALLBACK}">` : ''}${unsure}${fin}${extra}</div>
       <div class="name">${esc(c.name)}</div>
       <div class="meta">${esc(c.setName) || '&nbsp;'}</div>
       <div class="meta num">${c.number ? 'Nr. ' + esc(c.number) + (c.setTotal ? '/' + esc(c.setTotal) : '') : '&nbsp;'}</div>
       <div class="price">${priceLabel(c)}</div>`;
+  }
+
+  /** Auswahl der Ausführung (Normal / Reverse Holo / …) mit dem Preis jeder Ausführung */
+  function finishPickerHTML(c) {
+    const list = c.finishes || [];
+    if (list.length < 2) return list.length ? `<p class="finish-note">Diese Karte gibt es laut Datenbank nur als ${esc(list[0].label)}.</p>` : '';
+    return `<div class="finish-pick" role="group" aria-label="Ausführung">${list.map((f) => {
+      const tmp = window.CardAPI.applyFinish({ finishes: list }, f.key);
+      return `<button type="button" data-finish="${esc(f.key)}" class="${(c.finish || 'normal') === f.key ? 'on' : ''}">
+        <span>${f.key === 'normal' ? '' : '✨ '}${esc(f.label)}</span><strong>${priceLabel(tmp)}</strong></button>`;
+    }).join('')}</div>`;
   }
 
   /* ---------------- Sheets ---------------- */
@@ -124,8 +136,10 @@
           <h3>${esc(c.name)}</h3>
           <div class="sub">${esc(c.setName)}</div>
           <div class="big">${priceLabel(c)}</div>
+          ${c.finishes && c.finishes.length > 1 ? `<div class="finish-title">Ausführung – glänzende Versionen sind oft mehr wert:</div>${finishPickerHTML(c)}` : ''}
           <dl>
             <dt>Nummer</dt><dd>${esc(c.number)}${c.setTotal ? '/' + esc(c.setTotal) : ''}</dd>
+            ${c.finishLabel ? `<dt>Ausführung</dt><dd>${esc(c.finishLabel)}</dd>` : ''}
             ${c.rarity ? `<dt>Seltenheit</dt><dd>${esc(c.rarity)}</dd>` : ''}
             <dt>Cardmarket</dt><dd>${c.eurApprox ? 'kein Preis (≈ ' + fmt(c.eur, 'EUR') + ' umgerechnet)' : c.eur == null ? 'kein Preis in der Datenbank' : fmt(c.eur, 'EUR')}</dd>
             ${c.eurInfo ? `<dt></dt><dd class="sub">ab ${fmt(c.eurInfo.low, 'EUR')} · Trend ${fmt(c.eurInfo.trend, 'EUR')}<br>Ø 7 Tage ${fmt(c.eurInfo.avg7, 'EUR')} · Ø 30 Tage ${fmt(c.eurInfo.avg30, 'EUR')}</dd>` : ''}
@@ -142,6 +156,21 @@
         <select id="card-move" aria-label="Sammlung">${opts}</select>
         <button class="del" id="card-del">Löschen</button>
       </div>`;
+    const fp = $('#card-detail .finish-pick');
+    if (fp) fp.onclick = (e) => {
+      const b = e.target.closest('[data-finish]'); if (!b) return;
+      const t = window.CardAPI.applyFinish({ ...c }, b.dataset.finish);
+      S.updateCard(uid, { finish: t.finish, finishLabel: t.finishLabel, eur: t.eur, usd: t.usd, eurInfo: t.eurInfo, eurApprox: t.eurApprox, usdApprox: t.usdApprox });
+      renderHome(); openCard(uid);
+    };
+    // ältere gespeicherte Karten: Ausführungen nachladen
+    if (!c.finishes && window.CardAPI) {
+      window.CardAPI.card(c.lang || 'de', c.cardId).then((d) => {
+        if (!d || !d.finishes || d.finishes.length < 2) return;
+        S.updateCard(uid, { finishes: d.finishes });
+        if (!$('#sheet-card').hidden) openCard(uid);
+      }).catch(() => {});
+    }
     $('#card-move').onchange = (e) => { S.updateCard(uid, { collectionId: e.target.value }); toast('Verschoben'); };
     $('#card-del').onclick = () => { S.removeCard(uid); closeSheet('sheet-card'); toast('Karte gelöscht'); };
     openSheet('sheet-card');
@@ -243,7 +272,7 @@
     const unsure = pending.filter((p) => p._unsure).length;
     $('#review-hint').textContent = unsure
       ? `${plural(unsure, 'Karte', 'Karten')} mit „?" bitte prüfen – das Bild passt nicht sicher. Antippen, um die Version zu ändern oder sie zu entfernen.`
-      : 'Tippe eine Karte an, um die Version zu ändern oder sie zu entfernen.';
+      : 'Tippe eine Karte an, um Version oder Ausführung (z. B. ✨ Reverse Holo) zu ändern oder sie zu entfernen.';
     $('#review-save').disabled = !n;
     $('#review-save').textContent = n ? `${plural(n, 'Karte', 'Karten')} speichern` : 'Karten speichern';
   }
@@ -262,6 +291,7 @@
     versionTarget = p;
     vLang = p.lang || 'de';
     $('#version-title').textContent = window.CardAPI.baseName(p.name);
+    renderFinishRow();
     $('#version-filter').value = '';
     const grid = $('#version-grid');
     grid.innerHTML = '<div class="spinner"></div>';
@@ -281,6 +311,20 @@
     } catch {
       grid.innerHTML = '<div class="note">Versionen konnten nicht geladen werden – bist du online?</div>';
     }
+  });
+
+  function renderFinishRow() {
+    const p = versionTarget;
+    const el = $('#finish-row');
+    if (!p || !p.finishes || p.finishes.length < 2) { el.innerHTML = ''; el.hidden = true; return; }
+    el.hidden = false;
+    el.innerHTML = `<div class="finish-title">Ausführung von ${esc(p.name)} Nr. ${esc(p.number)} – glänzend (Reverse Holo) ist oft mehr wert:</div>${finishPickerHTML(p)}`;
+  }
+  $('#finish-row').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-finish]'); if (!b || !versionTarget) return;
+    window.CardAPI.applyFinish(versionTarget, b.dataset.finish);
+    renderFinishRow(); renderReview(); renderTray(); renderPendingUI();
+    toast(`${versionTarget.finishLabel}: ${fmt(priceOf(versionTarget))}`);
   });
 
   function versionMatches(r, f) {

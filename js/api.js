@@ -75,29 +75,61 @@
    * Cardmarket-Wert: Mittelwert (Median) aus Trend, 7- und 30-Tage-Durchschnitt.
    * Der Trend allein schlägt bei selten verkauften Karten durch einzelne teure Verkäufe stark aus.
    */
-  // Karten, die es nur als Holo gibt: Cardmarket führt den Wert dann in den „-holo"-Feldern
-  const holoOnly = (v) => !!(v && v.normal === false && (v.holo || v.reverse));
-  function pickEur(cm, variants) {
+  // Ausreißer-Schutz: liegen Trend/Durchschnitte weit über dem günstigsten Angebot (einzelne teure,
+  // z. B. gradierte Verkäufe), zählen nur Werte in der Nähe des Angebots – sonst wird z. B. aus 2 € schnell 40 €.
+  // h = '' → die Karte selbst, h = '-holo' → Reverse-Holo-Ausführung (so führt Cardmarket die Felder)
+  function cmValue(cm, h) {
     if (!cm) return null;
-    // Ausreißer-Schutz: liegen Trend/Durchschnitte weit über dem günstigsten Angebot (einzelne teure,
-    // z. B. gradierte Verkäufe), zählen nur Werte in der Nähe des Angebots – sonst wird z. B. aus 2 € schnell 40 €.
-    const robust = (h) => {
-      const low = num(cm['low' + h]);
-      const main = [num(cm['trend' + h]), num(cm['avg7' + h]), num(cm['avg30' + h])];
-      const v = median(main);
-      if (v == null || low == null || low < 0.05 || v <= low * 8 || v - low < 3) return v ?? num(cm['avg' + h]) ?? low;
-      const near = main.concat([num(cm['avg1' + h]), num(cm['avg' + h])]).filter((x) => x != null && x <= low * 8);
-      return median(near) ?? low;
-    };
-    const normal = () => robust('');
-    const holo = () => robust('-holo');
-    return holoOnly(variants) ? holo() ?? normal() : normal() ?? holo();
+    const low = num(cm['low' + h]);
+    const main = [num(cm['trend' + h]), num(cm['avg7' + h]), num(cm['avg30' + h])];
+    const v = median(main);
+    if (v == null || low == null || low < 0.05 || v <= low * 8 || v - low < 3) return v ?? num(cm['avg' + h]) ?? low;
+    const near = main.concat([num(cm['avg1' + h]), num(cm['avg' + h])]).filter((x) => x != null && x <= low * 8);
+    return median(near) ?? low;
   }
-  function eurDetails(cm, variants) {
+  function pickEur(cm) { return cmValue(cm, '') ?? cmValue(cm, '-holo'); }
+  function eurDetails(cm, h = '') {
     if (!cm) return null;
-    const h = holoOnly(variants) && [cm['trend-holo'], cm['avg7-holo'], cm['avg30-holo']].some(num) ? '-holo' : '';
     const d = { low: num(cm['low' + h]), trend: num(cm['trend' + h]), avg7: num(cm['avg7' + h]), avg30: num(cm['avg30' + h]) };
     return Object.values(d).some((x) => x != null) ? d : null;
+  }
+  const tpPrice = (v) => (v && typeof v === 'object' ? num(v.marketPrice) ?? num(v.market) ?? num(v.midPrice) ?? num(v.mid) ?? num(v.lowPrice) ?? num(v.low) : null);
+  /**
+   * Ausführungen einer Karte mit eigenen Preisen: die Karte selbst (normal bzw. Holo-Rare),
+   * Reverse Holo („glänzende" Version gewöhnlicher Karten) und – bei alten Karten – 1. Edition.
+   */
+  function finishesOf(c) {
+    const pr = c.pricing || {}, cm = pr.cardmarket, tp = pr.tcgplayer || {}, v = c.variants || {};
+    const out = [];
+    const baseIsHolo = v.holo && !v.normal;
+    const baseUsd = tpPrice(tp.normal) ?? tpPrice(tp.holofoil) ?? tpPrice(tp.unlimited) ?? tpPrice(tp['unlimited-holofoil']) ?? tpPrice(tp.unlimitedHolofoil);
+    out.push({ key: 'normal', label: baseIsHolo ? 'Holo' : 'Normal', eur: cmValue(cm, ''), eurInfo: eurDetails(cm, ''), usd: baseUsd });
+    const revUsd = tpPrice(tp['reverse-holofoil']) ?? tpPrice(tp.reverseHolofoil);
+    const revEur = cmValue(cm, '-holo');
+    // Reverse Holo nur, wenn es die Ausführung laut Datenbank gibt oder ein Preis dafür existiert
+    // (bei reinen Holo-Karten sind die „-holo"-Felder von Cardmarket unzuverlässig)
+    if (v.reverse || revUsd != null || (revEur != null && !baseIsHolo && !c.variants)) {
+      out.push({ key: 'reverse', label: 'Reverse Holo', eur: revEur, eurInfo: eurDetails(cm, '-holo'), usd: revUsd });
+    }
+    if (!baseIsHolo && v.holo && tpPrice(tp.holofoil) != null && tpPrice(tp.normal) != null) {
+      out.push({ key: 'holo', label: 'Holo', eur: null, eurInfo: null, usd: tpPrice(tp.holofoil) });
+    }
+    const fe = tpPrice(tp['1st-edition-holofoil']) ?? tpPrice(tp['1st-edition']) ?? tpPrice(tp['1stEditionHolofoil']) ?? tpPrice(tp['1stEdition']);
+    if (fe != null) out.push({ key: 'first', label: '1. Edition', eur: null, eurInfo: null, usd: fe });
+    return out;
+  }
+  /** Ausführung wählen: setzt eur/usd/eurInfo der Karte auf die Preise dieser Ausführung. */
+  function applyFinish(card, key) {
+    const list = card.finishes || [];
+    const f = list.find((x) => x.key === key) || list[0];
+    if (!f) return card;
+    card.finish = f.key;
+    card.finishLabel = f.label;
+    card.eur = f.eur; card.usd = f.usd; card.eurInfo = f.eurInfo;
+    card.eurApprox = false; card.usdApprox = false;
+    if (card.eur == null && card.usd != null) { card.eur = Math.round(card.usd * USD_TO_EUR * 100) / 100; card.eurApprox = true; }
+    else if (card.usd == null && card.eur != null) { card.usd = Math.round(card.eur / USD_TO_EUR * 100) / 100; card.usdApprox = true; }
+    return card;
   }
   /** grober Umrechnungskurs, nur wenn eine Börse gar keinen Preis hat (Anzeige mit „≈") */
   const USD_TO_EUR = 0.86;
@@ -131,8 +163,9 @@
       img: img ? img + '/low.webp' : fb,
       imgLarge: img ? img + '/high.webp' : (fb ? fallbackImg(c.id, true) : ''),
       usd: pickUsd(pr.tcgplayer),
-      eur: pickEur(pr.cardmarket, c.variants),
-      eurInfo: eurDetails(pr.cardmarket, c.variants),
+      eur: pickEur(pr.cardmarket),
+      eurInfo: eurDetails(pr.cardmarket),
+      finishes: finishesOf(c),
       cmUrl: 'https://www.cardmarket.com/de/Pokemon/Products/Search?searchString=' + encodeURIComponent(name),
       tcgUrl: 'https://www.tcgplayer.com/search/pokemon/product?q=' + encodeURIComponent(name),
     };
@@ -148,21 +181,25 @@
         if (!c) return null;
         const n = normalize(c, lang);
         // Fehlende Preise/Bilder (manche deutschen Einträge) aus dem englischen Datensatz ergänzen
-        if (lang !== 'en' && (n.eur == null && n.usd == null || !n.img || !n.img.includes('tcgdex'))) {
+        const pr = c.pricing || {};
+        if (lang !== 'en' && (!pr.cardmarket || !pr.tcgplayer || !n.img || !n.img.includes('tcgdex'))) {
           const e = await getJSON(BASE + 'en/cards/' + encodeURIComponent(id)).catch(() => null);
           if (e) {
             const en = normalize(e, 'en');
             if (n.eur == null) { n.eur = en.eur; n.eurInfo = en.eurInfo; }
             if (n.usd == null) n.usd = en.usd;
+            // Ausführungen aus beiden Datensätzen zusammen berechnen (Cardmarket/TCGplayer fehlen mal hier, mal da)
+            const ep = e.pricing || {};
+            n.finishes = finishesOf({ variants: c.variants || e.variants,
+              pricing: { cardmarket: pr.cardmarket || ep.cardmarket, tcgplayer: pr.tcgplayer || ep.tcgplayer } });
             const tc = (u) => !!u && u.includes('tcgdex');
             if (!n.img || (tc(en.img) && !tc(n.img))) { n.img = en.img || n.img; n.imgLarge = en.imgLarge || n.imgLarge; }
             if (!n.setName) n.setName = en.setName;
             if (!n.setTotal) n.setTotal = en.setTotal;
           }
         }
-        // nur eine Börse hat einen Preis → grob umrechnen (als ungefähr markiert)
-        if (n.eur == null && n.usd != null) { n.eur = Math.round(n.usd * USD_TO_EUR * 100) / 100; n.eurApprox = true; }
-        else if (n.usd == null && n.eur != null) { n.usd = Math.round(n.eur / USD_TO_EUR * 100) / 100; n.usdApprox = true; }
+        // Standard: die Karte selbst; nur eine Börse hat einen Preis → grob umrechnen (als ungefähr markiert)
+        applyFinish(n, 'normal');
         return n;
       })();
       cardCache.set(key, p);
@@ -337,10 +374,10 @@
     for (let i = 0; i < items.length; i += 8) {
       const chunk = items.slice(i, i + 8);
       const res = await Promise.all(chunk.map((it) => card(it.lang || 'en', it.cardId, true).catch(() => null)));
-      res.forEach((c, j) => { if (c) out[chunk[j].cardId] = { usd: c.usd, eur: c.eur, eurInfo: c.eurInfo, eurApprox: c.eurApprox, usdApprox: c.usdApprox }; });
+      res.forEach((c, j) => { if (c) out[chunk[j].cardId] = { finishes: c.finishes, usd: c.usd, eur: c.eur, eurInfo: c.eurInfo, eurApprox: c.eurApprox, usdApprox: c.usdApprox }; });
     }
     return out;
   }
 
-  window.CardAPI = { search, identify, variants, candidates, card, baseName, prices, imgOf, sameNum };
+  window.CardAPI = { search, identify, variants, candidates, card, baseName, prices, imgOf, sameNum, applyFinish };
 })();

@@ -57,7 +57,11 @@
     },
     removeCard(uidv) { state.cards = state.cards.filter((c) => c.uid !== uidv); save(); },
     updatePrices(byId) {
-      state.cards.forEach((c) => { const p = byId[c.cardId]; if (p) { c.usd = p.usd; c.eur = p.eur; c.eurInfo = p.eurInfo || null; c.eurApprox = !!p.eurApprox; c.usdApprox = !!p.usdApprox; } });
+      state.cards.forEach((c) => {
+        const p = byId[c.cardId]; if (!p) return;
+        if (p.finishes && p.finishes.length && window.CardAPI) { c.finishes = p.finishes; window.CardAPI.applyFinish(c, c.finish || 'normal'); return; }
+        c.usd = p.usd; c.eur = p.eur; c.eurInfo = p.eurInfo || null; c.eurApprox = !!p.eurApprox; c.usdApprox = !!p.usdApprox;
+      });
       save();
     },
 
