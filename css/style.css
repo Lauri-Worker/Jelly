@@ -218,3 +218,6 @@ svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width:
 @keyframes spin { to { transform: rotate(360deg); } }
 .grid .note { grid-column: 1 / -1; color: var(--muted); text-align: center; padding: 20px; font-size: 14px; }
 .tile .unsure { position: absolute; top: 6px; left: 6px; width: 22px; height: 22px; border-radius: 50%; background: #ffb020; color: #1a1200; font-size: 13px; font-weight: 800; display: grid; place-items: center; box-shadow: 0 1px 4px rgba(0,0,0,.4); }
+.tile .img .noimg { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 8px; font-size: 11px; line-height: 1.35; color: var(--muted); }
+.tile .img img { position: relative; }
+.noprice { color: var(--muted); font-weight: 600; font-size: .92em; }

@@ -11,6 +11,13 @@
     return fmtCache[cur].format(v);
   }
   const priceOf = (c) => (S.state.currency === 'EUR' ? c.eur : c.usd);
+  /** Preis für Kacheln: „≈" wenn aus der anderen Währung umgerechnet, „kein Preis" wenn die Datenbank keinen hat */
+  function priceLabel(c) {
+    const v = priceOf(c);
+    if (v == null) return '<span class="noprice">kein Preis</span>';
+    const approx = S.state.currency === 'EUR' ? c.eurApprox : c.usdApprox;
+    return (approx ? '≈ ' : '') + fmt(v);
+  }
   const sum = (list) => list.reduce((a, c) => a + (priceOf(c) || 0), 0);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
   const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
@@ -31,7 +38,7 @@
       <div class="name">${esc(c.name)}</div>
       <div class="meta">${esc(c.setName) || '&nbsp;'}</div>
       <div class="meta num">${c.number ? 'Nr. ' + esc(c.number) + (c.setTotal ? '/' + esc(c.setTotal) : '') : '&nbsp;'}</div>
-      <div class="price">${fmt(priceOf(c))}</div>`;
+      <div class="price">${priceLabel(c)}</div>`;
   }
 
   /* ---------------- Sheets ---------------- */
@@ -116,13 +123,13 @@
         <div>
           <h3>${esc(c.name)}</h3>
           <div class="sub">${esc(c.setName)}</div>
-          <div class="big">${fmt(priceOf(c))}</div>
+          <div class="big">${priceLabel(c)}</div>
           <dl>
             <dt>Nummer</dt><dd>${esc(c.number)}${c.setTotal ? '/' + esc(c.setTotal) : ''}</dd>
             ${c.rarity ? `<dt>Seltenheit</dt><dd>${esc(c.rarity)}</dd>` : ''}
-            <dt>Cardmarket</dt><dd>${fmt(c.eur, 'EUR')}</dd>
+            <dt>Cardmarket</dt><dd>${c.eurApprox ? 'kein Preis (≈ ' + fmt(c.eur, 'EUR') + ' umgerechnet)' : c.eur == null ? 'kein Preis in der Datenbank' : fmt(c.eur, 'EUR')}</dd>
             ${c.eurInfo ? `<dt></dt><dd class="sub">ab ${fmt(c.eurInfo.low, 'EUR')} · Trend ${fmt(c.eurInfo.trend, 'EUR')}<br>Ø 7 Tage ${fmt(c.eurInfo.avg7, 'EUR')} · Ø 30 Tage ${fmt(c.eurInfo.avg30, 'EUR')}</dd>` : ''}
-            <dt>TCGplayer</dt><dd>${fmt(c.usd, 'USD')}</dd>
+            <dt>TCGplayer</dt><dd>${c.usdApprox ? 'kein Preis (≈ ' + fmt(c.usd, 'USD') + ' umgerechnet)' : c.usd == null ? 'kein Preis in der Datenbank' : fmt(c.usd, 'USD')}</dd>
             <dt>Hinzugefügt</dt><dd>${new Date(c.addedAt).toLocaleDateString('de-DE')}</dd>
           </dl>
           <div class="links">
@@ -285,13 +292,14 @@
   }
   function versionTile(r) {
     const d = vDetails.get(r.id);
-    const img = r.image ? r.image + '/low.webp' : (r._img || (d && d.img) || '');
+    const img = r.image ? r.image + '/low.webp' : ((d && d.img) || r._img || window.CardAPI.imgOf(r));
+    const ph = `<span class="noimg">${esc(r.name)}<br>Nr. ${esc(r.localId)}<br><small>kein Bild</small></span>`;
     return `<button class="tile ${versionTarget && r.id === versionTarget.cardId ? 'picked' : ''}" data-id="${esc(r.id)}">
-      <div class="img">${img ? `<img src="${esc(img)}" alt="" loading="lazy" onerror="${IMG_FALLBACK}">` : ''}</div>
+      <div class="img">${ph}${img ? `<img src="${esc(img)}" alt="" loading="lazy" onerror="${IMG_FALLBACK}">` : ''}</div>
       <div class="name">${esc(r.name)}</div>
       <div class="meta">${d ? esc(d.setName) : '&nbsp;'}</div>
       <div class="meta num">Nr. ${esc(r.localId)}${d && d.setTotal ? '/' + esc(d.setTotal) : ''}</div>
-      <div class="price">${d ? fmt(priceOf(d)) : '…'}</div></button>`;
+      <div class="price">${d ? priceLabel(d) : '…'}</div></button>`;
   }
   function renderVersions() {
     const f = $('#version-filter').value.trim();
@@ -309,7 +317,8 @@
         vObserver.unobserve(en.target);
         const id = en.target.dataset.id;
         if (vDetails.has(id)) return;
-        window.CardAPI.card(vLang, id).then((d) => {
+        const rr = vList.find((r) => r.id === id);
+        window.CardAPI.card((rr && rr.lang) || vLang, id).then((d) => {
           if (!d) return;
           vDetails.set(id, d);
           const el = grid.querySelector(`.tile[data-id="${CSS.escape(id)}"]`);
@@ -328,7 +337,8 @@
     let d = vDetails.get(id);
     if (!d) {
       t.style.opacity = '.5';
-      d = await window.CardAPI.card(vLang, id).catch(() => null);
+      const rr = vList.find((r) => r.id === id);
+      d = await window.CardAPI.card((rr && rr.lang) || vLang, id).catch(() => null);
       t.style.opacity = '';
       if (!d) return toast('Karte konnte nicht geladen werden');
     }
@@ -579,19 +589,28 @@
       const d = await window.CardAPI.card(c.lang, c.id).catch(() => null);
       if (d) { c.full = d; c.img = d.img; }
     }));
-    const withImg = cands.filter((c) => c.img);
-    if (!withImg.length) return hit;
-    const ranked = await IM.rank(photo, withImg, { loose });
+    if (!cands.length) return hit;
+    const ranked = await IM.rank(photo, cands, { loose });
     // gelesene Sammlernummer als kleiner Bonus
     ranked.forEach((x) => { if (x.score != null && r.number && numOf(x.cand.localId) === parseInt(r.number, 10)) x.score += 0.04; });
     ranked.sort((a, b) => (b.score ?? -2) - (a.score ?? -2));
-    const top = ranked[0];
+    let top = ranked[0];
+    // gelesene Sammlernummer zählt: ohne Vergleichsbild oder bei knappem Bildergebnis gewinnt die Karte mit dieser Nummer
+    let byNumber = false;
+    if (r.number && top && !top.cand.numberMatch) {
+      const n = ranked.find((x) => x.cand.numberMatch);
+      if (n && (n.score == null || top.score == null || top.score - n.score < (r.promo ? 0.3 : 0.12))) { top = n; byNumber = true; }
+    } else if (r.number && top && top.cand.numberMatch) byNumber = true;
     const rank = {};
     ranked.forEach((x) => { if (x.score != null) rank[x.cand.id] = +x.score.toFixed(3); });
     (window.__ksDebug = window.__ksDebug || []).push({ read: r.name, alts: (r.alts || []).map((a) => a.name), n: r.number, hp: r.hp,
       text: hit && hit.best ? hit.best.cardId : null, top: ranked.slice(0, 4).map((x) => x.cand.id + ':' + (x.score == null ? '-' : x.score.toFixed(3))) });
-    if (!top || top.score == null) return hit;
-    if (top.score < MATCH_OK) return hit ? { ...hit, unsure: true, score: top.score, rank } : null;
+    if (!top) return hit;
+    const numberSure = byNumber && (r.promo || r.total);
+    if (!numberSure) {
+      if (top.score == null) return hit;
+      if (top.score < MATCH_OK) return hit ? { ...hit, unsure: true, score: top.score, rank } : null;
+    }
     if (hit && hit.best && hit.best.cardId === top.cand.id) return { ...hit, score: top.score, rank };
     const best = top.cand.full || await window.CardAPI.card(top.cand.lang, top.cand.id).catch(() => null);
     if (!best) return hit;

@@ -296,7 +296,7 @@
     }
     if (!m) return { blank: false, ocrLine: line };
     const n = withNumber ? await readNumber(card) : { number: null, total: null };
-    return { blank: false, name: m.name, lang: m.lang || 'de', exact: m.exact, alts: m.alts || [], hp, number: n.number, total: n.total, ocrLine: line };
+    return { blank: false, name: m.name, lang: m.lang || 'de', exact: m.exact, alts: m.alts || [], hp, number: n.number, total: n.total, promo: !!n.promo, ocrLine: line };
   }
 
   /**
@@ -347,6 +347,12 @@
         if (!tok.includes('/') && !/\d{1,3}\s*7\s*\d{2,3}/.test(tok)) continue;
         return { number: String(na), total: nb };
       }
+    }
+    // Promokarten: „HGSS21", „SM42", „SWSH050", „XY12", „BW34", „DP07", „SVP 045"
+    const pm = String(text).toUpperCase().match(/\b(HGSS|SWSH|SVP|SM|XY|BW|DP)\s?[-.]?\s?([0-9OIL]{1,3})\b/);
+    if (pm) {
+      const d = pm[2].replace(/O/g, '0').replace(/[IL]/g, '1');
+      if (/^\d+$/.test(d) && parseInt(d, 10) > 0) return { number: pm[1] === 'SVP' ? String(parseInt(d, 10)) : pm[1] + d, total: null, promo: true };
     }
     return { number: null, total: null };
   }
@@ -595,7 +601,7 @@
       const n = await readNumber(cs[i], 2).catch(() => ({ number: null, total: null }));
       const alts = [];
       (c.alts || []).concat(seenIn[i]).forEach((a) => { if (a.name !== c.name && !alts.some((x) => x.name === a.name)) alts.push(a); });
-      out.push({ blank: false, name: c.name, lang: c.lang, hp: c.hp, exact: true, number: n.number, total: n.total, ocrLine: c.line, cell: i, alts: alts.slice(0, 6) });
+      out.push({ blank: false, name: c.name, lang: c.lang, hp: c.hp, exact: true, number: n.number, total: n.total, promo: !!n.promo, ocrLine: c.line, cell: i, alts: alts.slice(0, 6) });
     }
     out.cells = cs;
     out.area = area;

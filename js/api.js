@@ -12,6 +12,43 @@
     return r.json();
   }
 
+  const isPocket = (id) => /^(A\d|B\d|P-A)/.test(String(id));
+
+  /**
+   * Ersatzbild, wenn TCGdex für eine (meist ältere oder Promo-)Karte kein Bild hat:
+   * pokemontcg.io-Bildarchiv – gleiche Set-Kürzel, bis auf ein paar Ausnahmen.
+   */
+  const PTCG_SET = { hgssp: 'hsp', 'swsh4.5sv': 'swsh45sv', 'sm3.5': 'sm35', 'sm7.5': 'sm75', 'swsh3.5': 'swsh35',
+    'swsh12.5': 'swsh12pt5', 'swsh12.5gg': 'swsh12pt5gg', 'swsh4.5': 'swsh45', 'cel25cc': 'cel25c', 'sv03.5': 'sv3pt5',
+    'sv04.5': 'sv4pt5', 'sv06.5': 'sv6pt5', 'sv08.5': 'sv8pt5', 'ex5.5': 'ex5pt5' };
+  function fallbackImg(id, large) {
+    const s = String(id);
+    const i = s.lastIndexOf('-');
+    if (i < 1) return '';
+    let set = s.slice(0, i), loc = s.slice(i + 1);
+    if (/^tk-|^\d{4}|^mfb|^fut|^jumbo|^wp$|^si1$|^sp$|^ru1$|^rc$|^dc1$|^miscp$/.test(set) || isPocket(set)) return '';
+    set = PTCG_SET[set] || set.replace(/^sv0(\d)/, 'sv$1');
+    if (/^\d+$/.test(loc)) loc = String(parseInt(loc, 10));
+    return `https://images.pokemontcg.io/${set}/${loc}${large ? '_hires' : ''}.png`;
+  }
+  /** Bild einer Kurzkarte aus einer Liste (TCGdex oder Ersatz). */
+  const imgOf = (r) => (r.image ? r.image + '/low.webp' : fallbackImg(r.id));
+
+  /* ---------- Deutsche ↔ englische Namen (für Karten, die nur im englischen Datensatz stehen) ---------- */
+  let namesP = null;
+  function names() {
+    if (!namesP) namesP = fetch('data/names.json').then((r) => r.json()).catch(() => ({ de: [], en: [] }));
+    return namesP;
+  }
+  const foldName = (n) => String(n).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
+  async function otherName(name, toLang) {
+    const N = await names();
+    const from = toLang === 'en' ? N.de : N.en, to = toLang === 'en' ? N.en : N.de;
+    const k = foldName(name);
+    const i = (from || []).findIndex((x) => foldName(x) === k);
+    return i >= 0 && to[i] ? to[i] : name;
+  }
+
   /** Kartenliste (nur id, localId, name, image). Filter sind „enthält"-Suchen. */
   function list(lang, params) {
     const u = new URL(BASE + lang + '/cards');
@@ -19,7 +56,8 @@
     u.searchParams.set('pagination:itemsPerPage', '250');
     const key = u.toString();
     if (!listCache.has(key)) {
-      const p = getJSON(key).then((d) => (Array.isArray(d) ? d : []));
+      // TCG-Pocket-Karten (nur digital, Sets A1…, B1…, P-A) ausblenden
+      const p = getJSON(key).then((d) => (Array.isArray(d) ? d.filter((r) => !isPocket(r.id)) : []));
       listCache.set(key, p);
       p.catch(() => listCache.delete(key));
     }
@@ -37,16 +75,32 @@
    * Cardmarket-Wert: Mittelwert (Median) aus Trend, 7- und 30-Tage-Durchschnitt.
    * Der Trend allein schlägt bei selten verkauften Karten durch einzelne teure Verkäufe stark aus.
    */
-  function pickEur(cm) {
+  // Karten, die es nur als Holo gibt: Cardmarket führt den Wert dann in den „-holo"-Feldern
+  const holoOnly = (v) => !!(v && v.normal === false && (v.holo || v.reverse));
+  function pickEur(cm, variants) {
     if (!cm) return null;
-    return median([num(cm.trend), num(cm.avg7), num(cm.avg30)]) ?? num(cm.avg) ?? num(cm.low)
-      ?? median([num(cm['trend-holo']), num(cm['avg7-holo']), num(cm['avg30-holo'])]) ?? num(cm['avg-holo']) ?? num(cm['low-holo']);
+    // Ausreißer-Schutz: liegen Trend/Durchschnitte weit über dem günstigsten Angebot (einzelne teure,
+    // z. B. gradierte Verkäufe), zählen nur Werte in der Nähe des Angebots – sonst wird z. B. aus 2 € schnell 40 €.
+    const robust = (h) => {
+      const low = num(cm['low' + h]);
+      const main = [num(cm['trend' + h]), num(cm['avg7' + h]), num(cm['avg30' + h])];
+      const v = median(main);
+      if (v == null || low == null || low < 0.05 || v <= low * 8 || v - low < 3) return v ?? num(cm['avg' + h]) ?? low;
+      const near = main.concat([num(cm['avg1' + h]), num(cm['avg' + h])]).filter((x) => x != null && x <= low * 8);
+      return median(near) ?? low;
+    };
+    const normal = () => robust('');
+    const holo = () => robust('-holo');
+    return holoOnly(variants) ? holo() ?? normal() : normal() ?? holo();
   }
-  function eurDetails(cm) {
+  function eurDetails(cm, variants) {
     if (!cm) return null;
-    const d = { low: num(cm.low), trend: num(cm.trend), avg7: num(cm.avg7), avg30: num(cm.avg30) };
+    const h = holoOnly(variants) && [cm['trend-holo'], cm['avg7-holo'], cm['avg30-holo']].some(num) ? '-holo' : '';
+    const d = { low: num(cm['low' + h]), trend: num(cm['trend' + h]), avg7: num(cm['avg7' + h]), avg30: num(cm['avg30' + h]) };
     return Object.values(d).some((x) => x != null) ? d : null;
   }
+  /** grober Umrechnungskurs, nur wenn eine Börse gar keinen Preis hat (Anzeige mit „≈") */
+  const USD_TO_EUR = 0.86;
   function pickUsd(tp) {
     if (!tp) return null;
     const order = ['holofoil', 'normal', 'reverse-holofoil', 'reverseHolofoil', '1st-edition-holofoil', '1st-edition', 'unlimited-holofoil', 'unlimited'];
@@ -64,6 +118,7 @@
     const pr = c.pricing || {};
     const img = c.image || '';
     const name = c.name || '';
+    const fb = img ? '' : fallbackImg(c.id);
     return {
       cardId: c.id,
       lang,
@@ -73,11 +128,11 @@
       hp: typeof c.hp === 'number' ? c.hp : parseInt(c.hp, 10) || null,
       setName: c.set ? c.set.name : '',
       setTotal: c.set && c.set.cardCount ? c.set.cardCount.official || null : null,
-      img: img ? img + '/low.webp' : '',
-      imgLarge: img ? img + '/high.webp' : '',
+      img: img ? img + '/low.webp' : fb,
+      imgLarge: img ? img + '/high.webp' : (fb ? fallbackImg(c.id, true) : ''),
       usd: pickUsd(pr.tcgplayer),
-      eur: pickEur(pr.cardmarket),
-      eurInfo: eurDetails(pr.cardmarket),
+      eur: pickEur(pr.cardmarket, c.variants),
+      eurInfo: eurDetails(pr.cardmarket, c.variants),
       cmUrl: 'https://www.cardmarket.com/de/Pokemon/Products/Search?searchString=' + encodeURIComponent(name),
       tcgUrl: 'https://www.tcgplayer.com/search/pokemon/product?q=' + encodeURIComponent(name),
     };
@@ -93,17 +148,21 @@
         if (!c) return null;
         const n = normalize(c, lang);
         // Fehlende Preise/Bilder (manche deutschen Einträge) aus dem englischen Datensatz ergänzen
-        if (lang !== 'en' && (n.eur == null && n.usd == null || !n.img)) {
+        if (lang !== 'en' && (n.eur == null && n.usd == null || !n.img || !n.img.includes('tcgdex'))) {
           const e = await getJSON(BASE + 'en/cards/' + encodeURIComponent(id)).catch(() => null);
           if (e) {
             const en = normalize(e, 'en');
             if (n.eur == null) { n.eur = en.eur; n.eurInfo = en.eurInfo; }
             if (n.usd == null) n.usd = en.usd;
-            if (!n.img) { n.img = en.img; n.imgLarge = en.imgLarge; }
+            const tc = (u) => !!u && u.includes('tcgdex');
+            if (!n.img || (tc(en.img) && !tc(n.img))) { n.img = en.img || n.img; n.imgLarge = en.imgLarge || n.imgLarge; }
             if (!n.setName) n.setName = en.setName;
             if (!n.setTotal) n.setTotal = en.setTotal;
           }
         }
+        // nur eine Börse hat einen Preis → grob umrechnen (als ungefähr markiert)
+        if (n.eur == null && n.usd != null) { n.eur = Math.round(n.usd * USD_TO_EUR * 100) / 100; n.eurApprox = true; }
+        else if (n.usd == null && n.eur != null) { n.usd = Math.round(n.eur / USD_TO_EUR * 100) / 100; n.usdApprox = true; }
         return n;
       })();
       cardCache.set(key, p);
@@ -132,7 +191,12 @@
   }
 
   const clean = (s) => String(s).replace(/[♀♂]/g, '').replace(/\s+/g, ' ').trim();
-  const sameNum = (localId, n) => parseInt(String(localId).replace(/\D/g, ''), 10) === parseInt(n, 10);
+  // „58" passt zu „058"; Promo-Codes („HGSS21", „SM42") müssen genau passen
+  const sameNum = (localId, n) => {
+    const a = String(localId).toUpperCase().replace(/\s/g, ''), b = String(n).toUpperCase().replace(/\s/g, '');
+    if (/[A-Z]/.test(b)) return a === b || a.replace(/^([A-Z]+)0+/, '$1') === b.replace(/^([A-Z]+)0+/, '$1');
+    return !/[A-Z]/.test(a) && parseInt(a, 10) === parseInt(b, 10);
+  };
 
   /** Freitextsuche: „Glurak", „Pikachu 25", „Charizard 4/102" – deutsch und englisch. */
   async function search(text) {
@@ -142,7 +206,11 @@
     name = clean(name);
     if (name.length < 2) return [];
     const langs = ['de', 'en'];
-    const lists = await Promise.all(langs.map((l) => list(l, number ? { name, localId: String(parseInt(number, 10)) } : { name }).catch(() => [])));
+    const enName = await otherName(name, 'en');
+    const lists = await Promise.all(langs.map((l) => {
+      const nm = l === 'en' ? enName : name;
+      return list(l, number ? { name: nm, localId: String(parseInt(number, 10)) } : { name: nm }).catch(() => []);
+    }));
     const all = [];
     const seen = new Set();
     for (let i = 0; i < langs.length; i++) {
@@ -168,9 +236,18 @@
   async function identify({ name, lang = 'de', number, total, hp, ocrLine }) {
     name = clean(name);
     if (!name) return null;
-    const langs = lang === 'en' ? ['en', 'de'] : [lang, 'en'];
+    let langs = lang === 'en' ? ['en', 'de'] : [lang, 'en'];
+    const nameIn = async (l) => (l === lang ? name : otherName(name, l));
+    // gelesene Nummer zuerst in allen Sprachen suchen (manche Promos gibt es nur im englischen Datensatz)
+    if (number) {
+      for (const l of langs) {
+        const rs = await list(l, { name: await nameIn(l) }).catch(() => []);
+        if (rs.some((r) => sameNum(r.localId, number))) { langs = [l].concat(langs.filter((x) => x !== l)); break; }
+      }
+    }
     for (const l of langs) {
-      const rs = await list(l, { name });
+      const nm = await nameIn(l);
+      const rs = await list(l, { name: nm });
       if (!rs.length) continue;
       // bevorzugt den Namen, der der erkannten Zeile am nächsten ist (z. B. „Wolly V" statt „Wolly")
       const line = ' ' + String(ocrLine || name).toLowerCase().replace(/[^a-z0-9äöüß ]/g, ' ') + ' ';
@@ -187,7 +264,7 @@
       }
       // ohne Nummer: KP-Filter der Datenbank versuchen (schränkt z. B. 40 Giratina auf wenige ein)
       if (!byNumber && hp) {
-        const withHp = await list(l, { name, hp: 'eq:' + hp }).catch(() => []);
+        const withHp = await list(l, { name: nm, hp: 'eq:' + hp }).catch(() => []);
         if (withHp.length && withHp.length < rs.length) pool = withHp;
       }
       pool = pool.slice().sort((a, b) => score(b) - score(a) || newestFirst(a, b));
@@ -219,9 +296,20 @@
 
   /** Alle Drucke und Varianten eines Pokémon (nur Kurzdaten, sofort; Details mit card()). */
   async function variants(name, lang = 'de') {
+    return (await listBoth(name, lang)).sort(newestFirst);
+  }
+  /** Alle Drucke eines Grundnamens aus deutschem und englischem Datensatz (ohne Doppelte), mit .lang */
+  async function listBoth(name, lang = 'de') {
     const base = baseName(name);
-    const rs = await list(lang, { name: base }).catch(() => []);
-    return rs.slice().sort(newestFirst);
+    const other = lang === 'en' ? 'de' : 'en';
+    const [a, b] = await Promise.all([
+      list(lang, { name: base }).catch(() => []),
+      otherName(base, other).then((n) => list(other, { name: n })).catch(() => []),
+    ]);
+    const out = a.map((r) => ({ ...r, lang }));
+    const seen = new Set(out.map((r) => r.id));
+    b.forEach((r) => { if (!seen.has(r.id)) out.push({ ...r, lang: other }); });
+    return out;
   }
 
   /**
@@ -229,22 +317,18 @@
    * passende Nummer und KP zuerst. Rückgabe: [{ id, lang, name, localId, img }] – img kann fehlen.
    */
   async function candidates({ name, lang = 'de', number, hp, max = 36 }) {
-    const base = baseName(name);
-    const langs = lang === 'en' ? ['en'] : [lang, 'en'];
-    for (const l of langs) {
-      const rs = await list(l, { name: base }).catch(() => []);
-      if (!rs.length) continue;
-      const sorted = rs.slice().sort(newestFirst);
-      const first = [];
-      if (number) sorted.forEach((r) => { if (sameNum(r.localId, number)) first.push(r); });
-      if (hp) {
-        const withHp = await list(l, { name: base, hp: 'eq:' + hp }).catch(() => []);
-        withHp.slice().sort(newestFirst).forEach((r) => { if (!first.some((x) => x.id === r.id)) first.push(r); });
-      }
-      const all = first.concat(sorted.filter((r) => !first.includes(r) && !first.some((x) => x.id === r.id)));
-      return all.slice(0, max).map((r) => ({ id: r.id, lang: l, name: r.name, localId: r.localId, img: r.image ? r.image + '/low.webp' : null }));
+    const all = await listBoth(name, lang);
+    if (!all.length) return [];
+    const sorted = all.slice().sort(newestFirst);
+    const first = [];
+    if (number) sorted.forEach((r) => { if (sameNum(r.localId, number)) first.push(r); });
+    if (hp) {
+      const withHp = await list(lang, { name: baseName(name), hp: 'eq:' + hp }).catch(() => []);
+      withHp.slice().sort(newestFirst).forEach((r) => { if (!first.some((x) => x.id === r.id)) first.push({ ...r, lang }); });
     }
-    return [];
+    const rest = sorted.filter((r) => !first.some((x) => x.id === r.id));
+    return first.concat(rest).slice(0, max).map((r) => ({ id: r.id, lang: r.lang, name: r.name, localId: r.localId, img: imgOf(r),
+      numberMatch: !!(number && sameNum(r.localId, number)) }));
   }
 
   /** Aktuelle Preise für gespeicherte Karten: [{cardId, lang}] → { id: {usd, eur} } */
@@ -253,10 +337,10 @@
     for (let i = 0; i < items.length; i += 8) {
       const chunk = items.slice(i, i + 8);
       const res = await Promise.all(chunk.map((it) => card(it.lang || 'en', it.cardId, true).catch(() => null)));
-      res.forEach((c, j) => { if (c) out[chunk[j].cardId] = { usd: c.usd, eur: c.eur, eurInfo: c.eurInfo }; });
+      res.forEach((c, j) => { if (c) out[chunk[j].cardId] = { usd: c.usd, eur: c.eur, eurInfo: c.eurInfo, eurApprox: c.eurApprox, usdApprox: c.usdApprox }; });
     }
     return out;
   }
 
-  window.CardAPI = { search, identify, variants, candidates, card, baseName, prices };
+  window.CardAPI = { search, identify, variants, candidates, card, baseName, prices, imgOf, sameNum };
 })();
