@@ -49,7 +49,7 @@
     return `<div class="finish-pick" role="group" aria-label="Ausführung">${list.map((f) => {
       const tmp = window.CardAPI.applyFinish({ finishes: list }, f.key);
       return `<button type="button" data-finish="${esc(f.key)}" class="${(c.finish || 'normal') === f.key ? 'on' : ''}">
-        <span>${f.key === 'normal' ? '' : '✨ '}${esc(f.label)}</span><strong>${priceLabel(tmp)}</strong></button>`;
+        <span>${f.label === 'Normal' ? '' : '✨ '}${esc(f.label)}</span><strong>${priceLabel(tmp)}</strong></button>`;
     }).join('')}</div>`;
   }
 

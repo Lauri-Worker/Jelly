@@ -101,7 +101,10 @@
   function finishesOf(c) {
     const pr = c.pricing || {}, cm = pr.cardmarket, tp = pr.tcgplayer || {}, v = c.variants || {};
     const out = [];
-    const baseIsHolo = v.holo && !v.normal;
+    // Holo-Rare? Die Varianten-Angaben von TCGdex sind oft unvollständig – TCGplayer führt Holo-Karten
+    // zuverlässiger als „holofoil" (ohne „normal"), daher hat das Vorrang.
+    const tpHolo = tpPrice(tp.holofoil) != null, tpNormal = tpPrice(tp.normal) != null;
+    const baseIsHolo = (tpHolo && !tpNormal) || (!tpNormal && v.holo && !v.normal) || /holo/i.test(c.rarity || '') && !/reverse/i.test(c.rarity || '');
     const baseUsd = tpPrice(tp.normal) ?? tpPrice(tp.holofoil) ?? tpPrice(tp.unlimited) ?? tpPrice(tp['unlimited-holofoil']) ?? tpPrice(tp.unlimitedHolofoil);
     out.push({ key: 'normal', label: baseIsHolo ? 'Holo' : 'Normal', eur: cmValue(cm, ''), eurInfo: eurDetails(cm, ''), usd: baseUsd });
     const revUsd = tpPrice(tp['reverse-holofoil']) ?? tpPrice(tp.reverseHolofoil);
@@ -111,7 +114,7 @@
     if (v.reverse || revUsd != null || (revEur != null && !baseIsHolo && !c.variants)) {
       out.push({ key: 'reverse', label: 'Reverse Holo', eur: revEur, eurInfo: eurDetails(cm, '-holo'), usd: revUsd });
     }
-    if (!baseIsHolo && v.holo && tpPrice(tp.holofoil) != null && tpPrice(tp.normal) != null) {
+    if (!baseIsHolo && tpHolo && tpNormal) {
       out.push({ key: 'holo', label: 'Holo', eur: null, eurInfo: null, usd: tpPrice(tp.holofoil) });
     }
     const fe = tpPrice(tp['1st-edition-holofoil']) ?? tpPrice(tp['1st-edition']) ?? tpPrice(tp['1stEditionHolofoil']) ?? tpPrice(tp['1stEdition']);
@@ -190,7 +193,7 @@
             if (n.usd == null) n.usd = en.usd;
             // Ausführungen aus beiden Datensätzen zusammen berechnen (Cardmarket/TCGplayer fehlen mal hier, mal da)
             const ep = e.pricing || {};
-            n.finishes = finishesOf({ variants: c.variants || e.variants,
+            n.finishes = finishesOf({ variants: c.variants || e.variants, rarity: e.rarity || c.rarity,
               pricing: { cardmarket: pr.cardmarket || ep.cardmarket, tcgplayer: pr.tcgplayer || ep.tcgplayer } });
             const tc = (u) => !!u && u.includes('tcgdex');
             if (!n.img || (tc(en.img) && !tc(n.img))) { n.img = en.img || n.img; n.imgLarge = en.imgLarge || n.imgLarge; }
