@@ -184,6 +184,42 @@ async function detectApi() {
   } catch { return LocalAPI; }
 }
 
+// ---------- Designs ----------
+const DESIGNS = [
+  { id: 'notebook', name: 'Notizbuch', fonts: [] },
+  { id: 'notebook-night', name: 'Notizbuch Nacht', fonts: [] },
+  { id: 'minimal', name: 'Minimal', fonts: ['Inter:wght@400;500;600;800'] },
+  { id: 'pastel', name: 'Pastell', fonts: ['Fredoka:wght@500;600', 'Nunito:wght@400;600;700;800'] },
+  { id: 'ocean', name: 'Ozean', fonts: ['Outfit:wght@400;500;600;700;800'] },
+  { id: 'forest', name: 'Wald', fonts: ['Fraunces:opsz,wght@9..144,600', 'Work+Sans:wght@400;500;600;700'] },
+  { id: 'sunset', name: 'Sonnenuntergang', fonts: ['DM+Serif+Display', 'DM+Sans:opsz,wght@9..40,400;9..40,600;9..40,700'] },
+  { id: 'neon', name: 'Neon', fonts: ['Orbitron:wght@600;700', 'Space+Grotesk:wght@400;500;600;700'] },
+  { id: 'terminal', name: 'Terminal', fonts: ['VT323', 'IBM+Plex+Mono:wght@400;500;600;700'] },
+  { id: 'news', name: 'Zeitung', fonts: ['Playfair+Display:wght@700;800', 'Source+Serif+4:opsz,wght@8..60,400;8..60,600;8..60,700'] },
+  { id: 'sakura', name: 'Kirschblüte', fonts: ['Quicksand:wght@500;600;700'] },
+  { id: 'bauhaus', name: 'Bauhaus', fonts: ['Archivo+Black', 'Archivo:wght@400;500;600;700;800'] },
+  { id: 'chalk', name: 'Tafel', fonts: ['Cabin+Sketch:wght@400;700', 'Nunito:wght@400;600;700;800'] },
+  { id: 'arctic', name: 'Arktis', fonts: ['Manrope:wght@400;500;600;700;800'] },
+  { id: 'gold', name: 'Mitternacht & Gold', fonts: ['Cormorant+Garamond:wght@600;700', 'Montserrat:wght@400;500;600;700'] },
+];
+const loadedFonts = new Set();
+function loadFonts(list) {
+  const fresh = [...new Set(list)].filter(f => !loadedFonts.has(f));
+  if (!fresh.length) return;
+  fresh.forEach(f => loadedFonts.add(f));
+  const l = document.createElement('link'); l.rel = 'stylesheet';
+  l.href = 'https://fonts.googleapis.com/css2?' + fresh.map(f => 'family=' + f).join('&') + '&display=swap';
+  document.head.appendChild(l);
+}
+function applyDesign(id) {
+  const d = DESIGNS.find(x => x.id === id) || DESIGNS[0];
+  loadFonts(d.fonts);
+  if (d.id === 'notebook') delete document.documentElement.dataset.design; else document.documentElement.dataset.design = d.id;
+  LS.set('ofe_design', d.id);
+  requestAnimationFrame(() => { const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = getComputedStyle(document.body).backgroundColor; });
+}
+applyDesign(LS.get('ofe_design') || 'notebook');
+
 // ---------- Zustand ----------
 const DEFAULT_HABITS = ['wake6', 'water', 'healthy', 'steps10k', 'read', 'screen3', 'tidyroom', 'plan'];
 const newData = name => ({
@@ -742,6 +778,22 @@ function viewSettings() {
   return `
   <div class="page-head"><div><h1 class="page-title hand">Einstellungen</h1><p class="sub">Stell dir zusammen, was du jeden Tag erfüllen und tracken willst. Änderungen werden sofort gespeichert; alte Einträge bleiben erhalten.</p></div></div>
   <div class="set">
+    <section class="card span2" id="design">
+      <h2 class="hand">Design <span class="tag">${esc((DESIGNS.find(d => d.id === (S.data.profile.design || 'notebook')) || DESIGNS[0]).name)}</span></h2>
+      <p class="sub">Tippe auf ein Design. Es wird sofort übernommen und mit deinem Konto gespeichert.</p>
+      <div class="designs" role="radiogroup" aria-label="Design wählen">${DESIGNS.map(d => {
+        const on = (S.data.profile.design || 'notebook') === d.id;
+        return `<button class="dtile ${on ? 'on' : ''}" data-design="${d.id}" data-act="design" data-id="${d.id}" role="radio" aria-checked="${on}">
+          <span class="dt-title">1% everyday</span>
+          <span class="dt-card">
+            <span class="dt-row"><i class="s1">${CHECK}</i><b><span style="width:86%"></span></b></span>
+            <span class="dt-row"><i class="s1">${CHECK}</i><b><span style="width:62%"></span></b></span>
+            <span class="dt-row"><i class="s-1">${CROSS}</i><b><span style="width:34%"></span></b></span>
+          </span>
+          <span class="dt-name"><span>${esc(d.name)}</span><span class="dt-dots"><u style="background:var(--ink)"></u><u style="background:var(--good)"></u><u style="background:var(--brand)"></u></span></span>
+        </button>`;
+      }).join('')}</div>
+    </section>
     <section class="card span2">
       <h2 class="hand">Tägliche Aufgaben <span class="tag">${S.data.habits.length} aktiv</span></h2>
       <p class="sub">Tippe an, was auf deine Liste soll. Tippe noch einmal, um es zu entfernen.</p>
@@ -808,6 +860,7 @@ function viewSettings() {
   </div>`;
 }
 after.settings = () => {
+  loadFonts(DESIGNS.flatMap(d => d.fonts));
   const sync = () => { const t = $('#nm-type')?.value; $$('.nm-num').forEach(e => { e.hidden = t !== 'number'; }); };
   $('#nm-type')?.addEventListener('change', sync); sync();
 };
@@ -840,6 +893,7 @@ app.addEventListener('click', async ev => {
     }
     case 'month': { const d = new Date(S.mY, S.mM + (+b.dataset.d), 1); S.mY = d.getFullYear(); S.mM = d.getMonth(); renderView(); break; }
     case 'cell': { const k = b.dataset.k, st = hState(k, id); setH(k, id, st === 0 ? 1 : st === 1 ? -1 : 0); S.gridScroll = $('#gridwrap')?.scrollLeft ?? null; rerenderKeepScroll(); break; }
+    case 'design': S.data.profile.design = id; applyDesign(id); commit(); rerenderKeepScroll(); break;
     case 'range': S.range = b.dataset.v === 'all' ? 'all' : +b.dataset.v; rerenderKeepScroll(); break;
     case 'hab-toggle': { const L = S.data.habits; const i = L.indexOf(id); if (i >= 0) L.splice(i, 1); else L.push(id); commit(); rerenderKeepScroll(); keepSearch(); break; }
     case 'met-toggle': { const L = S.data.metrics; const i = L.indexOf(id); if (i >= 0) L.splice(i, 1); else L.push(id); commit(); rerenderKeepScroll(); break; }
@@ -933,7 +987,7 @@ async function importFile(file) {
   try {
     const d = JSON.parse(await file.text());
     if (!d || typeof d.entries !== 'object' || !Array.isArray(d.habits)) throw new Error('Das ist keine 1%everyday-Datei.');
-    S.data = migrate(d); await flush(); rerenderKeepScroll(); $('#data-msg').textContent = 'Import erfolgreich.';
+    S.data = migrate(d); applyDesign(S.data.profile.design || 'notebook'); await flush(); rerenderKeepScroll(); $('#data-msg').textContent = 'Import erfolgreich.';
   } catch (e) { msg.className = 'err'; msg.textContent = 'Import fehlgeschlagen: ' + e.message; }
 }
 function migrate(d) {
@@ -947,6 +1001,7 @@ async function loadUserData(isNew) {
   let d = await S.api.load();
   if (!d) { d = newData(S.user.username); S.welcome = true; S.data = d; await flush(); }
   S.data = migrate(d);
+  applyDesign(S.data.profile.design || LS.get('ofe_design') || 'notebook');
   if (isNew) S.welcome = true;
   S.day = today();
   render();
