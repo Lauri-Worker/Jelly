@@ -403,3 +403,11 @@ details.more summary{cursor:pointer;font-weight:700;padding:6px 0}
 @media (max-width:600px){.designs{grid-template-columns:repeat(2,minmax(0,1fr))}.dtile{padding:10px;border-width:min(var(--bw),2px)}.dtile .dt-title{font-size:17px}}
 .designs+.dgroup{margin-top:6px}
 .dgroup{font-size:15px;color:var(--muted)}
+
+/* ---------- Logo ---------- */
+.logo{align-items:center}
+.logo .lm{width:1.12em;height:1.12em;flex:none;margin-right:.28em;color:var(--ink);filter:none}
+.top .logo span{align-self:center}
+@media (max-width:760px){.top .logo{font-size:25px}.who{margin-left:auto}}
+@media (max-width:480px){.auth-card .logo{font-size:clamp(32px,10.5vw,44px)}}
+[data-design=minimal] .logo .lm{--brand:#2563eb}

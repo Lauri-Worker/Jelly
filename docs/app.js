@@ -29,6 +29,8 @@ const longDate = d => `${WDL[d.getDay()]}, ${d.getDate()}. ${MONTHS[d.getMonth()
 const plural = (n, one, many) => `${num(n, 0)} ${n === 1 ? one : many}`;
 const CHECK = '<svg viewBox="0 0 18 18" class="mk" aria-hidden="true"><path d="M3.2 9.8 7.1 13.6 15.1 4"/></svg>';
 const CROSS = '<svg viewBox="0 0 18 18" class="mk" aria-hidden="true"><path d="M4.4 4.1 13.9 13.7M13.7 4.3 4.2 13.6"/></svg>';
+// Logo: ein Prozentzeichen, dessen Strich ein Haken ist
+const LOGO_MARK = '<svg class="lm" viewBox="96 96 324 324" aria-hidden="true"><path d="M132 284 218 378 384 132" fill="none" stroke="currentColor" stroke-width="54" stroke-linecap="round" stroke-linejoin="round"/><circle cx="172" cy="166" r="37" fill="none" stroke="var(--brand)" stroke-width="30"/><circle cx="352" cy="346" r="52" fill="var(--brand)"/></svg>';
 const ICONS = {
   today: '<svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="m8 12.5 3 3 5-6.5"/></svg>',
   month: '<svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M9 10v10M14.5 10v10M8 3v4M16 3v4"/></svg>',
@@ -454,7 +456,7 @@ function render() {
   const tabs = [['today', 'Heute'], ['month', 'Monat'], ['stats', 'Statistik'], ['settings', 'Einstellungen']];
   app.innerHTML = `
   <header class="top"><div class="top-in">
-    <h1 class="logo hand"><u>1%</u>everyday<span>jeden Tag 1 % besser</span></h1>
+    <h1 class="logo hand">${LOGO_MARK}1%everyday<span>jeden Tag 1 % besser</span></h1>
     <nav class="tabs" aria-label="Bereiche">${tabs.map(([v, l]) => `<button data-act="nav" data-v="${v}" class="${S.view === v ? 'on' : ''}" aria-current="${S.view === v ? 'page' : 'false'}">${ICONS[v]}<span>${l}</span></button>`).join('')}</nav>
     <div class="who"><span class="status" id="status">${S.api.mode === 'local' ? 'Lokal gespeichert' : 'Synchronisiert'}</span><span class="uname">· ${esc(S.user.username)}</span><button class="btn small" data-act="logout">Abmelden</button></div>
   </div></header>
@@ -481,7 +483,7 @@ function renderAuth() {
   app.innerHTML = `
   <div class="auth">
     <div class="auth-card">
-      <h1 class="logo hand"><u>1%</u>everyday</h1>
+      <h1 class="logo hand">${LOGO_MARK}1%everyday</h1>
       <p class="muted" style="margin:0">Dein Konto für tägliche Ziele, Tracking und Statistiken.</p>
       <div class="seg" role="tablist"><button data-act="auth-tab" data-v="login" class="${reg ? '' : 'on'}">Anmelden</button><button data-act="auth-tab" data-v="register" class="${reg ? 'on' : ''}">Konto erstellen</button></div>
       <form id="auth-form" novalidate>
