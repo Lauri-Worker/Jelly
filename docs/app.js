@@ -201,6 +201,14 @@ const DESIGNS = [
   { id: 'chalk', name: 'Tafel', fonts: ['Cabin+Sketch:wght@400;700', 'Nunito:wght@400;600;700;800'] },
   { id: 'arctic', name: 'Arktis', fonts: ['Manrope:wght@400;500;600;700;800'] },
   { id: 'gold', name: 'Mitternacht & Gold', fonts: ['Cormorant+Garamond:wght@600;700', 'Montserrat:wght@400;500;600;700'] },
+  { id: 'jellydance', name: 'Quallentanz', group: 'sea', fonts: ['Comfortaa:wght@700'] },
+  { id: 'moonjelly', name: 'Mondqualle', group: 'sea', fonts: ['Urbanist:wght@400;500;600;700;800'] },
+  { id: 'coralglow', name: 'Korallenglut', group: 'sea', fonts: ['Chakra+Petch:wght@400;500;600;700'] },
+  { id: 'whitethreads', name: 'Weiße Fäden', group: 'sea', fonts: ['Poiret+One', 'Jost:wght@400;500;600;700;800'] },
+  { id: 'lightpaths', name: 'Lichtspuren', group: 'sea', fonts: ['Marcellus', 'DM+Sans:opsz,wght@9..40,400;9..40,600;9..40,700'] },
+  { id: 'goldjelly', name: 'Goldqualle', group: 'sea', fonts: ['Philosopher:wght@700', 'Mulish:wght@400;500;600;700;800'] },
+  { id: 'deepsea', name: 'Tiefsee', group: 'sea', fonts: ['Spectral:wght@600', 'Karla:wght@400;500;600;700;800'] },
+  { id: 'kelpforest', name: 'Kelpwald', group: 'sea', fonts: ['Grandstander:wght@700', 'Work+Sans:wght@400;500;600;700'] },
 ];
 const loadedFonts = new Set();
 function loadFonts(list) {
@@ -781,7 +789,7 @@ function viewSettings() {
     <section class="card span2" id="design">
       <h2 class="hand">Design <span class="tag">${esc((DESIGNS.find(d => d.id === (S.data.profile.design || 'notebook')) || DESIGNS[0]).name)}</span></h2>
       <p class="sub">Tippe auf ein Design. Es wird sofort übernommen und mit deinem Konto gespeichert.</p>
-      <div class="designs" role="radiogroup" aria-label="Design wählen">${DESIGNS.map(d => {
+      ${[['sea', 'Unterwasserwelt'], [undefined, 'Klassisch']].map(([g, title]) => `<h3 class="dgroup">${title}</h3><div class="designs" role="radiogroup" aria-label="Design wählen: ${title}">${DESIGNS.filter(d => d.group === g).map(d => {
         const on = (S.data.profile.design || 'notebook') === d.id;
         return `<button class="dtile ${on ? 'on' : ''}" data-design="${d.id}" data-act="design" data-id="${d.id}" role="radio" aria-checked="${on}">
           <span class="dt-title">1% everyday</span>
@@ -792,7 +800,7 @@ function viewSettings() {
           </span>
           <span class="dt-name"><span>${esc(d.name)}</span><span class="dt-dots"><u style="background:var(--ink)"></u><u style="background:var(--good)"></u><u style="background:var(--brand)"></u></span></span>
         </button>`;
-      }).join('')}</div>
+      }).join('')}</div>`).join('')}
     </section>
     <section class="card span2">
       <h2 class="hand">Tägliche Aufgaben <span class="tag">${S.data.habits.length} aktiv</span></h2>
