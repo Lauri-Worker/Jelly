@@ -44,6 +44,23 @@ export function isPlausiblePer100(n: Nutrition): boolean {
   return sum <= 102;
 }
 
+/**
+ * Fett (9 kcal/g) und Eiweiß (4 kcal/g) allein dürfen nicht mehr Energie liefern als angegeben.
+ * Kohlenhydrate zählen nicht mit, weil Süßstoffe wie Erythrit darunterfallen und kaum Energie haben.
+ */
+export const isEnergyConsistent = (n: Nutrition) =>
+  n.kcal * 1.1 + 10 >= 9 * (n.fat ?? 0) + 4 * (n.protein ?? 0);
+
+/** Suchtreffer, deren Name oder Marke alle Suchwörter enthält, zuerst. Sonst bleibt die Reihenfolge. */
+export function rankFoods(foods: Food[], query: string): Food[] {
+  const words = normalize(query).split(/\s+/).filter(Boolean);
+  const matches = (f: Food) => {
+    const text = normalize(`${f.name} ${f.brand ?? ''}`);
+    return words.every((w) => text.includes(w));
+  };
+  return [...foods.filter(matches), ...foods.filter((f) => !matches(f))];
+}
+
 /** Nährwerte einer Menge. Unbekannte Nährstoffe bleiben unbekannt. */
 export function scaleNutrition(per100: Nutrition, amount: number): Nutrition {
   const result: Nutrition = { kcal: Math.round((per100.kcal * amount) / 100) };

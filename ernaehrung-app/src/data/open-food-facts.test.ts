@@ -23,6 +23,12 @@ describe('Produkt lesen', () => {
     expect(parseProduct({ ...oats, nutriments: {} })).toEqual({ name: 'Haferflocken' });
     expect(parseProduct({ ...oats, nutriments: { 'energy-kcal_100g': 1556 } })).toEqual({ name: 'Haferflocken' });
   });
+  test('zu wenig Kalorien für das angegebene Fett', () => {
+    const values = { 'energy-kcal_100g': 81, carbohydrates_100g: 6.1, proteins_100g: 7.3, fat_100g: 12 };
+    expect(parseProduct({ ...oats, nutriments: values })).toEqual({ name: 'Haferflocken' });
+    // Erythrit: 100 g Kohlenhydrate, keine Kalorien. Das stimmt.
+    expect(parseProduct({ ...oats, nutriments: { 'energy-kcal_100g': 0, carbohydrates_100g: 100 } })!.food).toBeDefined();
+  });
   test('Unsinn', () => {
     expect(parseProduct(null)).toBeUndefined();
     expect(parseProduct({ ...oats, code: '123' })).toBeUndefined();
@@ -42,6 +48,34 @@ describe('Abruf', () => {
     const mock = reply(200, { products: [oats, oats, { ...oats, code: '96385074', nutriments: {} }, 7] });
     expect((await searchProducts('hafer & milch')).map((f) => f.name)).toEqual(['Haferflocken']);
     expect(mock.mock.calls[0][0]).toContain('search_terms=hafer+%26+milch');
+  });
+  test('passende Namen zuerst, erst Deutschland, dann überall', async () => {
+    const other = { ...oats, code: '96385074', product_name_de: 'Müsliriegel' };
+    const mock = reply(200, { products: [other, oats] });
+    expect((await searchProducts('hafer')).map((f) => f.name)).toEqual(['Haferflocken', 'Müsliriegel']);
+    expect(mock).toHaveBeenCalledTimes(1);
+    expect(mock.mock.calls[0][0]).toContain('tag_0=germany');
+    const empty = reply(200, { products: [] });
+    expect(await searchProducts('hafer')).toEqual([]);
+    expect(empty).toHaveBeenCalledTimes(2);
+    expect(empty.mock.calls[1][0]).not.toContain('germany');
+  });
+  test('kurze Ablehnung wird einmal wiederholt, ein Limit nicht', async () => {
+    jest.useFakeTimers();
+    try {
+      const mock = jest.fn()
+        .mockResolvedValueOnce({ status: 503, ok: false, json: async () => ({}) })
+        .mockResolvedValueOnce({ status: 200, ok: true, json: async () => ({ products: [oats] }) });
+      globalThis.fetch = mock as unknown as typeof fetch;
+      const result = searchProducts('hafer');
+      await jest.advanceTimersByTimeAsync(3000);
+      expect(await result).toHaveLength(1);
+    } finally {
+      jest.useRealTimers();
+    }
+    const limited = reply(429, {});
+    await expect(searchProducts('hafer')).rejects.toMatchObject({ problem: 'busy' });
+    expect(limited).toHaveBeenCalledTimes(1);
   });
   test('unbekanntes Produkt', async () => {
     reply(404, { status: 0 });
