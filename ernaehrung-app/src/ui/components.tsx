@@ -163,9 +163,10 @@ export function Checkbox({ label, checked, onChange }: {
   );
 }
 
-export function NumberField({ label, unit, value, onChange, decimal = false, autoFocus, onSubmit, hint, compact }: {
+export function NumberField({ label, unit, value, onChange, decimal = false, autoFocus, onSubmit, hint, compact, selectOnFocus }: {
   label: string; unit: string; value: string; onChange: (text: string) => void; decimal?: boolean;
   autoFocus?: boolean; onSubmit?: () => void; hint?: string; compact?: boolean;
+  selectOnFocus?: boolean;
 }) {
   const c = usePalette();
   const [focused, setFocused] = useState(false);
@@ -176,7 +177,7 @@ export function NumberField({ label, unit, value, onChange, decimal = false, aut
         focused && [styles.focused, { outlineColor: c.primary }]]}>
         <TextInput value={value} onChangeText={onChange} autoFocus={autoFocus} onSubmitEditing={onSubmit}
           keyboardType={decimal ? 'decimal-pad' : 'number-pad'} inputMode={decimal ? 'decimal' : 'numeric'}
-          maxLength={6} autoComplete="off" returnKeyType="done" accessibilityLabel={`${label}, ${unit}`}
+          selectTextOnFocus={selectOnFocus} maxLength={6} autoComplete="off" returnKeyType="done" accessibilityLabel={`${label}, ${unit}`}
           accessibilityHint={hint} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
           style={[styles.input, compact && styles.inputCompact, { color: c.ink }]} />
         <Text aria-hidden style={[styles.body, { color: c.muted }]}>{unit}</Text>
@@ -186,9 +187,9 @@ export function NumberField({ label, unit, value, onChange, decimal = false, aut
   );
 }
 
-export function TextField({ label, hint, value, onChange, maxLength, onSubmit }: {
+export function TextField({ label, hint, value, onChange, maxLength, onSubmit, autoFocus, search }: {
   label: string; hint?: string; value: string; onChange: (text: string) => void; maxLength: number;
-  onSubmit?: () => void;
+  onSubmit?: () => void; autoFocus?: boolean; search?: boolean;
 }) {
   const c = usePalette();
   const [focused, setFocused] = useState(false);
@@ -198,7 +199,8 @@ export function TextField({ label, hint, value, onChange, maxLength, onSubmit }:
       <View style={[styles.inputRow, { backgroundColor: c.surface, borderColor: focused ? c.primary : c.outline },
         focused && [styles.focused, { outlineColor: c.primary }]]}>
         <TextInput value={value} onChangeText={onChange} maxLength={maxLength} onSubmitEditing={onSubmit}
-          autoComplete="off" returnKeyType="done" accessibilityLabel={label} accessibilityHint={hint}
+          autoComplete="off" returnKeyType={search ? 'search' : 'done'} autoFocus={autoFocus}
+          inputMode={search ? 'search' : 'text'} accessibilityLabel={label} accessibilityHint={hint}
           onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
           style={[styles.input, styles.inputText, { color: c.ink }]} />
       </View>

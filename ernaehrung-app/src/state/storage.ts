@@ -2,11 +2,13 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import type { Day } from '@/domain/day';
 import { isEntry, type DiaryEntry } from '@/domain/diary';
+import { isLibrary, type Library } from '@/domain/food';
 import type { ProfileDraft } from '@/domain/profile';
 
 /** Alles, was die App speichert, beginnt mit diesem Präfix. Löschen entfernt genau das. */
 const PREFIX = 'tellerruh.';
 const PROFILE_KEY = `${PREFIX}profile.v1`;
+const LIBRARY_KEY = `${PREFIX}foods.v1`;
 const dayKey = (day: Day) => `${PREFIX}diary.v1.${day}`;
 
 /** Zugriffe laufen nacheinander, damit ein spätes Speichern kein Löschen überholt. */
@@ -57,7 +59,27 @@ export function changeDay(day: Day, change: (entries: DiaryEntry[]) => DiaryEntr
 
 export const deleteDay = (day: Day): Promise<void> => enqueue(() => AsyncStorage.removeItem(dayKey(day)));
 
-/** Löscht Profil, Einwilligung und Tagebuch. */
+async function readLibrary(): Promise<Library> {
+  const raw = await AsyncStorage.getItem(LIBRARY_KEY);
+  if (raw === null) return {};
+  const value: unknown = JSON.parse(raw);
+  if (!isLibrary(value)) throw new Error('Unlesbarer Vorrat');
+  return value;
+}
+
+export const loadLibrary = (): Promise<Library> => enqueue(readLibrary);
+
+export function changeLibrary(change: (library: Library) => Library): Promise<Library> {
+  return enqueue(async () => {
+    const library = change(await readLibrary());
+    await AsyncStorage.setItem(LIBRARY_KEY, JSON.stringify(library));
+    return library;
+  });
+}
+
+export const deleteLibrary = (): Promise<void> => enqueue(() => AsyncStorage.removeItem(LIBRARY_KEY));
+
+/** Löscht Profil, Einwilligung, Tagebuch und Lebensmittel. */
 export const deleteEverything = (): Promise<void> =>
   enqueue(async () => {
     const keys = await AsyncStorage.getAllKeys();

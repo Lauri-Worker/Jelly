@@ -104,8 +104,8 @@ function DayView({ day, profile }: { day: Day; profile: CompleteProfile }) {
         const own = entries.filter((e) => e.meal === meal);
         return (
           <MealSection key={meal} meal={meal} entries={own} kcal={sumEntries(own).kcal}
-            onAdd={() => router.push({ pathname: '/log', params: { day, meal } })}
-            onOpen={(e) => router.push({ pathname: '/log', params: { day, id: e.id } })} />
+            onAdd={() => router.push({ pathname: '/add', params: { day, meal } })}
+            onOpen={(e) => router.push({ pathname: e.source ? '/portion' : '/log', params: { day, id: e.id } })} />
         );
       })}
     </>

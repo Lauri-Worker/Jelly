@@ -9,6 +9,7 @@ import { ActivityIndicator, View } from 'react-native';
 
 import { t } from '@/i18n';
 import { DiaryProvider } from '@/state/diary-context';
+import { FoodProvider } from '@/state/food-context';
 import { ProfileProvider, useProfile } from '@/state/profile-context';
 import { Body, Button, Notice, Screen, Title } from '@/ui/components';
 import { usePalette } from '@/ui/theme';
@@ -19,10 +20,12 @@ export default function RootLayout() {
   });
   return (
     <DiaryProvider>
-      <ProfileProvider>
-        <StatusBar style="auto" />
-        <Content fontsReady={fontsLoaded || fontError !== null} />
-      </ProfileProvider>
+      <FoodProvider>
+        <ProfileProvider>
+          <StatusBar style="auto" />
+          <Content fontsReady={fontsLoaded || fontError !== null} />
+        </ProfileProvider>
+      </FoodProvider>
     </DiaryProvider>
   );
 }

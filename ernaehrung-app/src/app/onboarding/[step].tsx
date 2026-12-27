@@ -40,8 +40,8 @@ function StepScreen({ step, index, setLeaving }: {
         setLeaving(false);
         throw new Error('Löschen fehlgeschlagen');
       }
-      if (router.canDismiss()) router.dismissAll();
-      router.replace('/adults-only');
+      // Ein einziger Schritt: Zwei Wechsel direkt nacheinander können sich überholen.
+      router.dismissTo('/adults-only');
       return;
     }
     const open = firstOpenStep(await update(changes));

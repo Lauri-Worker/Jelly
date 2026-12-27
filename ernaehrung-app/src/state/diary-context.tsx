@@ -3,6 +3,7 @@ import { createContext, use, useCallback, useMemo, useState, type ReactNode } fr
 import type { Day } from '@/domain/day';
 import type { DiaryEntry, EntryInput } from '@/domain/diary';
 
+import { newId } from './new-id';
 import { changeDay, deleteDay, loadDay } from './storage';
 
 type DayState = { status: 'ready'; entries: DiaryEntry[] } | { status: 'error' };
@@ -22,10 +23,6 @@ type DiaryContextValue = {
 };
 
 const DiaryContext = createContext<DiaryContextValue | null>(null);
-
-/** Muss nur auf diesem Gerät und später im Konto eindeutig sein, ist kein Geheimnis. */
-const newId = () =>
-  `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}${Math.random().toString(36).slice(2, 6)}`;
 
 export function DiaryProvider({ children }: { children: ReactNode }) {
   const [days, setDays] = useState<DiaryContextValue['days']>({});

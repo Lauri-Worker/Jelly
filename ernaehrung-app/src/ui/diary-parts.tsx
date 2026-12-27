@@ -3,7 +3,7 @@ import Svg, { Circle, Path } from 'react-native-svg';
 
 import type { DayTotal, DiaryEntry, Meal } from '@/domain/diary';
 import { MACROS, type DailyTarget } from '@/domain/energy';
-import { formatKcal, t } from '@/i18n';
+import { formatKcal, formatNumber, t } from '@/i18n';
 
 import { Body, Strong } from './components';
 import { fonts, usePalette } from './theme';
@@ -86,16 +86,18 @@ export function MealSection({ meal, entries, kcal, onAdd, onOpen }: {
       </View>
       {entries.map((entry) => {
         const label = entry.name || t('diary.quickEntry');
+        const amount = entry.source && `${formatNumber(entry.source.amount)} ${entry.source.unit}`;
         const macros = MACROS.filter((m) => entry[m] !== undefined)
           .map((m) => `${t(`macro.${m}.short`)} ${t('macro.value', { grams: Math.round(entry[m]!) })}`)
           .join(', ');
+        const details = [amount, macros].filter(Boolean).join(', ');
         return (
           <Pressable key={entry.id} role="button" onPress={() => onOpen(entry)}
             accessibilityLabel={t('diary.openEntry', { name: label, kcal: formatKcal(entry.kcal) })}
             style={({ pressed }) => [styles.entry, { borderTopColor: c.track }, pressed && styles.pressed]}>
             <View style={styles.grow}>
               <Strong>{label}</Strong>
-              {macros !== '' && <Body small>{macros}</Body>}
+              {details !== '' && <Body small>{details}</Body>}
             </View>
             <Text style={[styles.entryKcal, { color: c.ink }]}>{formatKcal(entry.kcal)}</Text>
           </Pressable>

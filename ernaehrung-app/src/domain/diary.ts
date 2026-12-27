@@ -1,4 +1,5 @@
 import type { Macro } from './energy';
+import { isEntrySource, type EntrySource } from './food';
 import { parseDecimal } from './profile';
 
 export const MEALS = ['breakfast', 'lunch', 'dinner', 'snack'] as const;
@@ -12,12 +13,14 @@ export type DiaryEntry = Nutrition & {
   meal: Meal;
   /** Leer bei einem Schnelleintrag nur mit Kalorien. */
   name: string;
+  /** Fehlt bei von Hand eingetragenen Werten. */
+  source?: EntrySource;
   createdAt: string;
   /** Grundlage für den späteren Abgleich zwischen Geräten. */
   updatedAt: string;
 };
 
-export type EntryInput = Nutrition & { meal: Meal; name: string };
+export type EntryInput = Nutrition & { meal: Meal; name: string; source?: EntrySource };
 
 /** Eingabegrenzen gegen Tippfehler, keine Bewertung. */
 export const ENTRY_LIMITS = { kcal: 5000, grams: 500, name: 80 } as const;
@@ -63,6 +66,7 @@ export function isEntry(value: unknown): value is DiaryEntry {
   const e = value as Record<string, unknown>;
   return (
     typeof e.id === 'string' && typeof e.name === 'string' && MEALS.includes(e.meal as Meal) &&
-    isAmount(e.kcal) && isOptionalAmount(e.carbs) && isOptionalAmount(e.protein) && isOptionalAmount(e.fat)
+    isAmount(e.kcal) && isOptionalAmount(e.carbs) && isOptionalAmount(e.protein) && isOptionalAmount(e.fat) &&
+    (e.source === undefined || isEntrySource(e.source))
   );
 }

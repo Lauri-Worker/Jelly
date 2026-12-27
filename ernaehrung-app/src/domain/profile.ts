@@ -36,7 +36,7 @@ export type ProfileDraft = {
 };
 
 /** Erhöhen, sobald sich der Einwilligungstext inhaltlich ändert: Dann wird erneut gefragt. */
-export const CONSENT_VERSION = 2;
+export const CONSENT_VERSION = 3;
 
 /** Liest „72,5“ und „72.5“. Alles Mehrdeutige ergibt undefined. */
 export function parseDecimal(input: string): number | undefined {

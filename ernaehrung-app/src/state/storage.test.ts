@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import type { DiaryEntry } from '@/domain/diary';
 
-import { changeDay, deleteEverything, loadDay, loadProfile, saveProfile } from './storage';
+import { changeDay, changeLibrary, deleteEverything, loadDay, loadProfile, saveProfile } from './storage';
 
 // jest.mock wird vor die Importe gezogen, deshalb require statt import.
 jest.mock('@react-native-async-storage/async-storage', () =>
@@ -54,7 +54,7 @@ describe('Tagebuch', () => {
 
 test('Löschen entfernt alles von der App und nichts anderes', async () => {
   await AsyncStorage.setItem('fremd', 'bleibt');
-  const saving = [saveProfile({ consent, age: 30 }), changeDay('2026-05-01', () => [entry('a')])];
+  const saving = [saveProfile({ consent, age: 30 }), changeDay('2026-05-01', () => [entry('a')]), changeLibrary(() => ({}))];
   await Promise.all([...saving, deleteEverything()]);
   expect(await AsyncStorage.getAllKeys()).toEqual(['fremd']);
 });
