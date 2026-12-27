@@ -109,12 +109,14 @@ const spaceKey = (action: () => void) =>
 
 type Option<T extends string> = { value: T; label: string; hint?: string; disabled?: boolean };
 
-export function Choices<T extends string>({ label, options, value, onChange }: {
+export function Choices<T extends string>({ label, options, value, onChange, compact }: {
   label: string; options: Option<T>[]; value?: T; onChange: (value: T) => void;
+  /** Kurze Optionen nebeneinander, ohne Punkt. */
+  compact?: boolean;
 }) {
   const c = usePalette();
   return (
-    <View role="radiogroup" accessibilityLabel={label} style={styles.group}>
+    <View role="radiogroup" accessibilityLabel={label} style={compact ? styles.chips : styles.group}>
       {options.map((o) => {
         const checked = o.value === value;
         const select = () => !o.disabled && onChange(o.value);
@@ -123,15 +125,17 @@ export function Choices<T extends string>({ label, options, value, onChange }: {
             disabled={o.disabled} onPress={select} {...spaceKey(select)}
             accessibilityLabel={o.hint ? `${o.label}. ${o.hint}` : o.label}
             style={({ pressed }) => [
-              styles.option,
+              compact ? styles.chip : styles.option,
               { backgroundColor: checked ? c.selected : c.surface, borderColor: checked ? c.primary : c.outline },
               o.disabled && { backgroundColor: 'transparent', borderStyle: 'dashed' },
               pressed && styles.pressed,
             ]}>
-            <View style={[styles.radio, { borderColor: checked ? c.primary : c.outline }]}>
-              {checked && <View style={[styles.dot, { backgroundColor: c.primary }]} />}
-            </View>
-            <View style={styles.flex}>
+            {!compact && (
+              <View style={[styles.radio, { borderColor: checked ? c.primary : c.outline }]}>
+                {checked && <View style={[styles.dot, { backgroundColor: c.primary }]} />}
+              </View>
+            )}
+            <View style={!compact && styles.flex}>
               <Text style={[styles.strong, { color: o.disabled ? c.muted : c.ink }]}>{o.label}</Text>
               {o.hint && <Text style={[styles.small, { color: c.muted }]}>{o.hint}</Text>}
             </View>
@@ -159,22 +163,44 @@ export function Checkbox({ label, checked, onChange }: {
   );
 }
 
-export function NumberField({ label, unit, value, onChange, decimal = false, autoFocus, onSubmit, hint }: {
+export function NumberField({ label, unit, value, onChange, decimal = false, autoFocus, onSubmit, hint, compact }: {
   label: string; unit: string; value: string; onChange: (text: string) => void; decimal?: boolean;
-  autoFocus?: boolean; onSubmit?: () => void; hint?: string;
+  autoFocus?: boolean; onSubmit?: () => void; hint?: string; compact?: boolean;
+}) {
+  const c = usePalette();
+  const [focused, setFocused] = useState(false);
+  return (
+    <View style={styles.field}>
+      {compact ? <Body small>{label}</Body> : <Strong>{label}</Strong>}
+      <View style={[styles.inputRow, { backgroundColor: c.surface, borderColor: focused ? c.primary : c.outline },
+        focused && [styles.focused, { outlineColor: c.primary }]]}>
+        <TextInput value={value} onChangeText={onChange} autoFocus={autoFocus} onSubmitEditing={onSubmit}
+          keyboardType={decimal ? 'decimal-pad' : 'number-pad'} inputMode={decimal ? 'decimal' : 'numeric'}
+          maxLength={6} autoComplete="off" returnKeyType="done" accessibilityLabel={`${label}, ${unit}`}
+          accessibilityHint={hint} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
+          style={[styles.input, compact && styles.inputCompact, { color: c.ink }]} />
+        <Text aria-hidden style={[styles.body, { color: c.muted }]}>{unit}</Text>
+      </View>
+      {hint && <Body small>{hint}</Body>}
+    </View>
+  );
+}
+
+export function TextField({ label, hint, value, onChange, maxLength, onSubmit }: {
+  label: string; hint?: string; value: string; onChange: (text: string) => void; maxLength: number;
+  onSubmit?: () => void;
 }) {
   const c = usePalette();
   const [focused, setFocused] = useState(false);
   return (
     <View style={styles.field}>
       <Strong>{label}</Strong>
-      <View style={[styles.inputRow, { backgroundColor: c.surface, borderColor: focused ? c.primary : c.outline }]}>
-        <TextInput value={value} onChangeText={onChange} autoFocus={autoFocus} onSubmitEditing={onSubmit}
-          keyboardType={decimal ? 'decimal-pad' : 'number-pad'} inputMode={decimal ? 'decimal' : 'numeric'}
-          maxLength={6} autoComplete="off" returnKeyType="done" accessibilityLabel={`${label}, ${unit}`}
-          accessibilityHint={hint} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
-          style={[styles.input, { color: c.ink }]} />
-        <Text aria-hidden style={[styles.body, { color: c.muted }]}>{unit}</Text>
+      <View style={[styles.inputRow, { backgroundColor: c.surface, borderColor: focused ? c.primary : c.outline },
+        focused && [styles.focused, { outlineColor: c.primary }]]}>
+        <TextInput value={value} onChangeText={onChange} maxLength={maxLength} onSubmitEditing={onSubmit}
+          autoComplete="off" returnKeyType="done" accessibilityLabel={label} accessibilityHint={hint}
+          onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
+          style={[styles.input, styles.inputText, { color: c.ink }]} />
       </View>
       {hint && <Body small>{hint}</Body>}
     </View>
@@ -198,6 +224,8 @@ const styles = StyleSheet.create({
   progress: { flex: 1, flexDirection: 'row', gap: 5 },
   segment: { flex: 1, height: 5, borderRadius: 3 },
   group: { gap: 10 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  chip: { minHeight: 48, justifyContent: 'center', borderWidth: 1.5, borderRadius: RADIUS, paddingHorizontal: 10, paddingVertical: 10, flexGrow: 1, alignItems: 'center' },
   option: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 60, borderWidth: 1.5, borderRadius: RADIUS, paddingHorizontal: 16, paddingVertical: 14 },
   radio: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
   dot: { width: 12, height: 12, borderRadius: 6 },
@@ -205,5 +233,8 @@ const styles = StyleSheet.create({
   tick: { width: 7, height: 13, borderRightWidth: 2.5, borderBottomWidth: 2.5, transform: [{ translateY: -2 }, { rotate: '45deg' }] },
   field: { gap: 8 },
   inputRow: { flexDirection: 'row', alignItems: 'center', borderWidth: 1.5, borderRadius: RADIUS, paddingHorizontal: 16 },
+  inputCompact: { minHeight: 52, fontSize: 19 },
+  inputText: { minHeight: 56, fontSize: 18, fontFamily: fonts.regular },
+  focused: { outlineStyle: 'solid', outlineWidth: 2 },
   input: { flex: 1, minWidth: 0, minHeight: 64, fontFamily: fonts.bold, fontSize: 28, fontVariant: ['tabular-nums'], ...Platform.select({ web: { outlineStyle: 'none' } as object }) },
 });

@@ -1,106 +1,120 @@
 import { Redirect, router } from 'expo-router';
-import { StyleSheet, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
-import { MACROS, dailyTarget, type CompleteProfile, type DailyTarget } from '@/domain/energy';
-import { LIMITS } from '@/domain/limits';
+import { addDays, type Day } from '@/domain/day';
+import { MEALS, sumEntries } from '@/domain/diary';
+import { dailyTarget, type CompleteProfile } from '@/domain/energy';
 import { firstOpenStep } from '@/domain/profile';
-import { formatKcal, formatNumber, t } from '@/i18n';
+import { formatDay, t } from '@/i18n';
+import { useDiary } from '@/state/diary-context';
 import { useProfile } from '@/state/profile-context';
-import { Body, Button, Notice, Screen, Strong, Title } from '@/ui/components';
+import { useToday } from '@/state/use-today';
+import { Body, Button, Notice, Screen, Strong } from '@/ui/components';
+import { DayArrow, DayMacros, DayPlate, MealSection } from '@/ui/diary-parts';
 import { Logo } from '@/ui/logo';
-import { KcalPlate, MacroBar, MacroRow, SectionTitle } from '@/ui/target-parts';
 import { fonts, usePalette } from '@/ui/theme';
 
 export default function Home() {
   const { profile } = useProfile();
   if (!profile.completedAt || firstOpenStep(profile)) return <Redirect href="/" />;
+  return <Diary profile={profile as CompleteProfile} />;
+}
 
-  // firstOpenStep hat geprüft, dass alle Angaben vorhanden sind.
-  const complete = profile as CompleteProfile;
-  const target = dailyTarget(complete);
-  const header = (
-    <>
-      <Logo size={36} />
-      <View style={styles.grow}><Strong>{t('app.name')}</Strong></View>
-      <Button variant="quiet" label={t('home.profile')} onPress={() => router.push('/onboarding/summary')} />
-    </>
-  );
-
-  if (!target) {
-    return (
-      <Screen header={header}>
-        <Title>{t('home.noTarget.title')}</Title>
-        <Body>{t('home.noTarget.text')}</Body>
-        <Body small>{t('app.disclaimer')}</Body>
-      </Screen>
-    );
-  }
+function Diary({ profile }: { profile: CompleteProfile }) {
+  const c = usePalette();
+  const today = useToday();
+  // undefined heißt „heute“ und wandert deshalb um Mitternacht mit.
+  const [selected, setSelected] = useState<Day>();
+  const day = selected ?? today;
+  const show = (next: Day) => setSelected(next >= today ? undefined : next);
 
   return (
-    <Screen header={header} footer={<Button label={t('home.adjust')} onPress={() => router.push('/target')} />}>
-      <Title>{t('home.title')}</Title>
-      <KcalPlate kcal={target.kcal} />
-      <Body small>{t('home.estimate')}</Body>
-      {target.raisedToFloor && (
-        <Notice>{t('note.floor', { min: formatKcal(LIMITS.minDailyKcal[complete.formulaSex]) })}</Notice>
-      )}
-      {target.outsideFormulaAge && <Notice>{t('note.age')}</Notice>}
-
-      <SectionTitle>{t('macro.title')}</SectionTitle>
-      <MacroBar target={target} />
-      {MACROS.map((m) => <MacroRow key={m} macro={m} target={target} hint />)}
-      {target.grams.protein < target.proteinReference && (
-        <Notice>{t('note.protein', { grams: target.proteinReference })}</Notice>
-      )}
-
-      <SectionTitle>{t('home.how')}</SectionTitle>
-      <Calculation profile={complete} target={target} />
-      <Body small>{t('home.formula')}</Body>
-      <Body small>{t('app.disclaimer')}</Body>
+    <Screen header={
+      <>
+        <Logo size={36} />
+        <View style={styles.grow} />
+        <Button variant="quiet" label={t('home.goal')} onPress={() => router.push('/goal')} />
+        <Button variant="quiet" label={t('home.profile')} onPress={() => router.push('/onboarding/summary')} />
+      </>
+    }>
+      <View style={styles.days}>
+        <DayArrow direction="left" label={t('diary.previousDay')} onPress={() => show(addDays(day, -1))} />
+        <Text role="heading" aria-level={1} accessibilityLiveRegion="polite" style={[styles.day, { color: c.ink }]}>
+          {formatDay(day, today)}
+        </Text>
+        <DayArrow direction="right" label={t('diary.nextDay')} disabled={day === today}
+          onPress={() => show(addDays(day, 1))} />
+      </View>
+      <DayView key={day} day={day} profile={profile} />
     </Screen>
   );
 }
 
-function Calculation({ profile, target }: { profile: CompleteProfile; target: DailyTarget }) {
+function DayView({ day, profile }: { day: Day; profile: CompleteProfile }) {
   const c = usePalette();
-  const signed = (kcal: number) => `${kcal < 0 ? '−' : '+'} ${formatKcal(Math.abs(kcal))}`;
-  const rows: { label: string; hint?: string; value: string; total?: boolean }[] = [
-    { label: t('home.how.bmr'), hint: t('home.how.bmr.hint'), value: formatKcal(target.basal) },
-    {
-      label: t('home.how.activity'),
-      hint: t('home.how.activity.hint', {
-        activity: t(`activity.${profile.activity}`), factor: formatNumber(target.factor),
-      }),
-      value: signed(target.expenditure - target.basal),
-    },
-    { label: t('home.how.expenditure'), value: formatKcal(target.expenditure), total: true },
-    ...(target.offsetKcal
-      ? [
-          { label: t(`home.how.${profile.goal}`), value: signed(target.offsetKcal) },
-          { label: t('home.how.target'), value: formatKcal(target.kcal), total: true },
-        ]
-      : []),
-  ];
+  const { days, removed, load, undoRemove, resetDay } = useDiary();
+  const [failed, setFailed] = useState(false);
+  const state = days[day];
+
+  useEffect(() => {
+    void load(day);
+  }, [day, load]);
+
+  const attempt = (action: () => Promise<void>) => {
+    setFailed(false);
+    action().catch(() => setFailed(true));
+  };
+
+  if (!state) return <ActivityIndicator size="large" color={c.primary} accessibilityLabel={t('diary.loading')} />;
+  if (state.status === 'error') {
+    return (
+      <>
+        <Strong>{t('diary.error.title')}</Strong>
+        <Body>{t('diary.error.text')}</Body>
+        {failed && <Notice announce>{t('error.delete')}</Notice>}
+        <Button label={t('common.retry')} onPress={() => void load(day)} />
+        <Button variant="quiet" label={t('diary.error.reset')} onPress={() => attempt(() => resetDay(day))} />
+      </>
+    );
+  }
+
+  const { entries } = state;
+  const total = sumEntries(entries);
+  const target = dailyTarget(profile);
+
   return (
-    <View>
-      {rows.map((row) => (
-        <View key={row.label} accessible accessibilityLabel={`${row.label}: ${row.value} kcal. ${row.hint ?? ''}`}
-          style={[styles.row, row.total && { borderTopWidth: 1.5, borderTopColor: c.outline }]}>
-          <View style={styles.grow}>
-            {row.total ? <Strong>{row.label}</Strong> : <Body>{row.label}</Body>}
-            {row.hint && <Body small>{row.hint}</Body>}
-          </View>
-          <Text style={[styles.value, { color: c.ink, fontFamily: row.total ? fonts.bold : fonts.regular }]}>
-            {row.value}
-          </Text>
+    <>
+      <DayPlate eaten={total.kcal} target={target?.kcal} />
+      {target && total.kcal > target.kcal && <Body small>{t('diary.above.text')}</Body>}
+      <DayMacros total={total} target={target} />
+      {total.incomplete > 0 && (
+        <Body small>
+          {total.incomplete === 1 ? t('diary.incomplete.one') : t('diary.incomplete', { count: total.incomplete })}
+        </Body>
+      )}
+      {removed?.day === day && (
+        <View style={styles.undo}>
+          <View style={styles.grow}><Notice announce>{t('diary.removed')}</Notice></View>
+          <Button variant="quiet" label={t('diary.undo')} onPress={() => attempt(undoRemove)} />
         </View>
-      ))}
-    </View>
+      )}
+      {failed && <Notice announce>{t('error.save')}</Notice>}
+      {MEALS.map((meal) => {
+        const own = entries.filter((e) => e.meal === meal);
+        return (
+          <MealSection key={meal} meal={meal} entries={own} kcal={sumEntries(own).kcal}
+            onAdd={() => router.push({ pathname: '/log', params: { day, meal } })}
+            onOpen={(e) => router.push({ pathname: '/log', params: { day, id: e.id } })} />
+        );
+      })}
+    </>
   );
 }
 
 const styles = StyleSheet.create({
   grow: { flex: 1 },
-  row: { flexDirection: 'row', gap: 12, paddingVertical: 8 },
-  value: { fontSize: 17, lineHeight: 25, fontVariant: ['tabular-nums'] },
+  days: { flexDirection: 'row', alignItems: 'center', marginHorizontal: -12 },
+  day: { flex: 1, textAlign: 'center', fontFamily: fonts.bold, fontSize: 24, lineHeight: 30 },
+  undo: { flexDirection: 'row', alignItems: 'center', gap: 4 },
 });

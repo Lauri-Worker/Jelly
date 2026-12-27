@@ -8,6 +8,7 @@ import { useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 
 import { t } from '@/i18n';
+import { DiaryProvider } from '@/state/diary-context';
 import { ProfileProvider, useProfile } from '@/state/profile-context';
 import { Body, Button, Notice, Screen, Title } from '@/ui/components';
 import { usePalette } from '@/ui/theme';
@@ -17,10 +18,12 @@ export default function RootLayout() {
     HankenGrotesk_400Regular, HankenGrotesk_600SemiBold, HankenGrotesk_700Bold,
   });
   return (
-    <ProfileProvider>
-      <StatusBar style="auto" />
-      <Content fontsReady={fontsLoaded || fontError !== null} />
-    </ProfileProvider>
+    <DiaryProvider>
+      <ProfileProvider>
+        <StatusBar style="auto" />
+        <Content fontsReady={fontsLoaded || fontError !== null} />
+      </ProfileProvider>
+    </DiaryProvider>
   );
 }
 

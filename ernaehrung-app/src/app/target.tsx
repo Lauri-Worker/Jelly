@@ -19,7 +19,7 @@ const PERCENT_STEP = 5;
 export default function AdjustTarget() {
   const { profile } = useProfile();
   if (!profile.completedAt || firstOpenStep(profile)) return <Redirect href="/" />;
-  if (profile.situation !== 'none') return <Redirect href="/home" />;
+  if (profile.situation !== 'none') return <Redirect href="/goal" />;
   return <Form profile={profile as CompleteProfile} />;
 }
 
@@ -52,7 +52,7 @@ function Form({ profile }: { profile: CompleteProfile }) {
     setFailed(false);
     try {
       await update({ plan });
-      router.dismissTo('/home');
+      router.dismissTo('/goal');
     } catch {
       setFailed(true);
     } finally {
@@ -68,7 +68,7 @@ function Form({ profile }: { profile: CompleteProfile }) {
     carbs === DEFAULT_MACROS.carbsPercent && fat === DEFAULT_MACROS.fatPercent;
 
   return (
-    <Screen header={<BackButton fallback="/home" />} footer={
+    <Screen header={<BackButton fallback="/goal" />} footer={
       <>
         {failed && <Notice announce>{t('error.save')}</Notice>}
         <Button label={t('common.save')} busy={busy} onPress={() => void save()} />

@@ -45,7 +45,10 @@ function StepScreen({ step, index, setLeaving }: {
       return;
     }
     const open = firstOpenStep(await update(changes));
-    if (!edit) {
+    if (!edit && !open && profile.completedAt) {
+      // Nur eine erneuerte Einwilligung hat gefehlt.
+      router.dismissTo('/home');
+    } else if (!edit) {
       const next = STEPS[index + 1];
       router.push(next ? `/onboarding/${next}` : '/onboarding/summary');
     } else if (open) {
@@ -85,6 +88,7 @@ function StepScreen({ step, index, setLeaving }: {
       }>
       <Title>{t(`${step}.title`)}</Title>
       <Body>{t(`${step}.text`)}</Body>
+      {step === 'consent' && profile.completedAt && <Notice>{t('consent.changed')}</Notice>}
       {form.content(() => void submit())}
     </Screen>
   );

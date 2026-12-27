@@ -41,7 +41,8 @@
     "web": "expo start --web",
     "lint": "expo lint",
     "test": "jest",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "build:web": "expo export -p web && node scripts/offline.mjs dist"
   },
   "private": true,
   "jest": {

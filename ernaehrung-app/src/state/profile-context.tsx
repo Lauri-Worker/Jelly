@@ -2,14 +2,15 @@ import { createContext, use, useCallback, useEffect, useState, type ReactNode } 
 
 import type { ProfileDraft } from '@/domain/profile';
 
-import { deleteProfile, loadProfile, saveProfile } from './storage';
+import { useDiary } from './diary-context';
+import { deleteEverything, loadProfile, saveProfile } from './storage';
 
 type ProfileContextValue = {
   status: 'loading' | 'ready' | 'error';
   profile: ProfileDraft;
   /** Speichert und liefert das neue Profil. Wirft, wenn das Gerät nicht speichern kann. */
   update: (changes: Partial<ProfileDraft>) => Promise<ProfileDraft>;
-  /** Löscht alles, einschließlich der Einwilligung. */
+  /** Löscht Profil, Einwilligung und Tagebuch. */
   erase: () => Promise<void>;
   reload: () => void;
 };
@@ -17,6 +18,7 @@ type ProfileContextValue = {
 const ProfileContext = createContext<ProfileContextValue | null>(null);
 
 export function ProfileProvider({ children }: { children: ReactNode }) {
+  const { forget } = useDiary();
   const [status, setStatus] = useState<ProfileContextValue['status']>('loading');
   const [profile, setProfile] = useState<ProfileDraft>({});
 
@@ -46,7 +48,8 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
       return next;
     },
     erase: async () => {
-      await deleteProfile();
+      await deleteEverything();
+      forget();
       setProfile({});
       setStatus('ready');
     },
