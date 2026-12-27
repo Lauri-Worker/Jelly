@@ -19,6 +19,7 @@ const text: [keyof Palette, keyof Palette][] = [
 ];
 const controls: [keyof Palette, keyof Palette][] = [
   ['outline', 'surface'], ['outline', 'background'], ['primary', 'track'],
+  ['carbs', 'background'], ['protein', 'background'], ['fat', 'background'],
 ];
 
 describe.each(Object.entries(palettes))('Kontraste nach WCAG AA: %s', (_name, p) => {

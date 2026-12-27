@@ -13,6 +13,12 @@ export type Goal = (typeof GOALS)[number];
 
 export type Consent = { version: number; givenAt: string };
 
+/**
+ * Gespeichert wird der Abstand zum Verbrauch und nicht die fertige Zahl. So werden die Grenzen nach
+ * jeder Profiländerung neu angewendet.
+ */
+export type Plan = { goal: Goal; offsetKcal: number; carbsPercent: number; fatPercent: number };
+
 export type ProfileDraft = {
   consent?: Consent;
   age?: number;
@@ -24,6 +30,8 @@ export type ProfileDraft = {
   goal?: Goal;
   /** Nur bei den Zielen „lose“ und „gain“. */
   targetWeightKg?: number;
+  /** Eigene Anpassung des Tagesziels, siehe energy.ts. */
+  plan?: Plan;
   completedAt?: string;
 };
 

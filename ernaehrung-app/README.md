@@ -1,7 +1,7 @@
 # Tellerruh (Arbeitstitel)
 
-Ruhiges Ernährungstagebuch für Erwachsene. iOS, Android und Web aus einer Codebasis mit Expo und
-TypeScript. Das Projekt ist eigenständig: eigenes Design, eigene Texte, keine gemeinsamen Dateien
+Ruhiges Ernährungstagebuch für Erwachsene. Hauptplattform ist der Browser. iOS und
+Android sind aus derselben Codebasis möglich (Expo, TypeScript). Das Projekt ist eigenständig: eigenes Design, eigene Texte, keine gemeinsamen Dateien
 mit anderen Projekten.
 
 ## Starten
@@ -25,7 +25,7 @@ npm test && npm run typecheck && npm run lint
 ## Stand
 
 - [x] 1. Onboarding
-- [ ] 2. Tagesziel
+- [x] 2. Tagesziel mit Kalorien und Nährstoffen
 - [ ] 3. Tagebuch (offline)
 - [ ] 4. Lebensmittel, Barcode (Open Food Facts)
 - [ ] 5. Wasser

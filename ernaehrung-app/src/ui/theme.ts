@@ -13,6 +13,9 @@ export const palettes = {
     notice: '#F6E7B4',
     onNotice: '#3F3410',
     track: '#CBD8CD',
+    carbs: '#B87400',
+    protein: '#1F7A54',
+    fat: '#7A55A0',
   },
   dark: {
     background: '#0E1A15',
@@ -26,6 +29,9 @@ export const palettes = {
     notice: '#3A331A',
     onNotice: '#F4E6B5',
     track: '#2C4136',
+    carbs: '#C88A2E',
+    protein: '#3E9B73',
+    fat: '#9A7FD1',
   },
 };
 

@@ -7,6 +7,7 @@ import { formatNumber, t } from '@/i18n';
 import { useProfile } from '@/state/profile-context';
 import { BackButton } from '@/ui/back-button';
 import { Body, Button, Notice, Screen, Strong, Title } from '@/ui/components';
+import { DeleteProfile } from '@/ui/delete-profile';
 import { usePalette } from '@/ui/theme';
 
 export default function Summary() {
@@ -55,7 +56,7 @@ export default function Summary() {
     <Screen header={<BackButton fallback={p.completedAt ? '/home' : '/onboarding/goal'} />} footer={
       <>
         {failed && <Notice announce>{t('error.save')}</Notice>}
-        <Button label={t('summary.finish')} busy={busy} onPress={() => void finish()} />
+        <Button label={t(p.completedAt ? 'summary.done' : 'summary.finish')} busy={busy} onPress={() => void finish()} />
       </>
     }>
       <Title>{t('summary.title')}</Title>
@@ -73,6 +74,7 @@ export default function Summary() {
           </View>
         ))}
       </View>
+      {p.completedAt && <DeleteProfile />}
     </Screen>
   );
 }
